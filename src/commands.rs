@@ -789,7 +789,7 @@ fn bundle_show(ctx: &Context, key: &str) -> Result<ExitCode> {
 
 pub fn catalog_cmd(ctx: &Context, cmd: &CatalogCommand) -> Result<ExitCode> {
     match cmd {
-        CatalogCommand::Check => catalog_check(ctx),
+        CatalogCommand::Check { verify } => catalog_check(ctx, *verify),
         CatalogCommand::Path => {
             println!(
                 "{}  ({})",
@@ -812,7 +812,7 @@ pub fn catalog_cmd(ctx: &Context, cmd: &CatalogCommand) -> Result<ExitCode> {
     }
 }
 
-fn catalog_check(ctx: &Context) -> Result<ExitCode> {
+fn catalog_check(ctx: &Context, verify: bool) -> Result<ExitCode> {
     let s = &ctx.style;
     let (text, origin) = match &ctx.settings.catalog.value {
         CatalogChoice::Embedded => (catalog::EMBEDDED.to_owned(), "<embedded>".to_owned()),
@@ -838,13 +838,30 @@ fn catalog_check(ctx: &Context) -> Result<ExitCode> {
     }
     match cat {
         Some(cat) => {
+            let (remote_errors, remote_warnings) = if verify {
+                verify_on_open_vsx(ctx, &cat)?
+            } else {
+                (0, 0)
+            };
+            let warnings = diagnostics.len() + remote_warnings;
+            if remote_errors > 0 {
+                println!(
+                    "{} {origin}: {remote_errors} id(s) not found on Open VSX, {warnings} warning(s)",
+                    s.red("INVALID")
+                );
+                return Ok(ExitCode::FAILURE);
+            }
             println!(
-                "{} {origin}: {} categories, {} extensions, {} bundles, {} warning(s)",
+                "{} {origin}: {} categories, {} extensions, {} bundles, {warnings} warning(s){}",
                 s.green("OK"),
                 cat.categories.len(),
                 cat.extensions.len(),
                 cat.bundles.len(),
-                diagnostics.len()
+                if verify {
+                    ", all ids verified on Open VSX"
+                } else {
+                    ""
+                }
             );
             Ok(ExitCode::SUCCESS)
         }
@@ -857,6 +874,44 @@ fn catalog_check(ctx: &Context) -> Result<ExitCode> {
             Ok(ExitCode::FAILURE)
         }
     }
+}
+
+/// Checks every catalog id on Open VSX. Missing active extensions are
+/// errors; missing deprecated ones and Open VSX deprecations are warnings.
+fn verify_on_open_vsx(ctx: &Context, cat: &Catalog) -> Result<(usize, usize)> {
+    let s = &ctx.style;
+    let market = ctx.require_market("--verify")?;
+    let ids: Vec<ExtensionId> = cat.extensions.keys().cloned().collect();
+    let (mut errors, mut warnings) = (0, 0);
+    for (id, result) in market.info_many(&ids) {
+        let deprecated = cat.extension(&id).is_some_and(|e| e.is_deprecated());
+        let loc = format!("extensions.\"{id}\"");
+        match result {
+            Ok(Some(info)) if info.deprecated && !deprecated => {
+                warnings += 1;
+                println!(
+                    "{}",
+                    s.yellow(&format!("warning: {loc}: marked as deprecated on Open VSX"))
+                );
+            }
+            Ok(Some(_)) => {}
+            Ok(None) if deprecated => {
+                warnings += 1;
+                println!(
+                    "{}",
+                    s.yellow(&format!(
+                        "warning: {loc}: not found on Open VSX (deprecated entry)"
+                    ))
+                );
+            }
+            Ok(None) => {
+                errors += 1;
+                println!("{}", s.red(&format!("error: {loc}: not found on Open VSX")));
+            }
+            Err(e) => bail!("cannot verify {id}: {e}"),
+        }
+    }
+    Ok((errors, warnings))
 }
 
 fn catalog_export(ctx: &Context, all: bool) -> Result<ExitCode> {

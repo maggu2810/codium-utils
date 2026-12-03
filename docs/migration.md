@@ -7,6 +7,16 @@ deleted and remains available in the git history.
 
 ## Corrections made during migration
 
+- Two ids in the script were wrong and could never be installed from
+  Open VSX: `webfreak.code-debug` is `webfreak.debug` (Native Debug), and
+  `yoctoproject.yocto-bitbake` is `yocto-project.yocto-bitbake`. This is
+  why these extensions were missing on the machine. Corrected on
+  2026-12-03; `catalog check --online` now detects such errors.
+- `twxs.cmake` is deprecated in favour of `ms-vscode.cmake-tools`, which
+  includes CMake language support since 1.20.
+- `timonwong.shellcheck` bundles ShellCheck binaries; the system package
+  entry was removed.
+
 - `java-17-openjdk-headless` and `cmake-format` no longer exist in the
   Fedora 45 repositories: PlantUML uses `java-25-openjdk-headless`;
   cmake-format has only a Debian package entry, with a `pipx install
@@ -29,13 +39,13 @@ All of them stay `active`. Bundle membership: **M** = mandatory,
 | `llvm-vs-code-extensions.vscode-clangd` | cpp | cpp M | fedora: `clang-tools-extra` |
 | `jeff-hykin.better-cpp-syntax` | cpp | cpp M | |
 | `vadimcn.vscode-lldb` | debug | cpp O | |
-| `webfreak.code-debug` | debug | yocto M, cpp O | fedora: `gdb` |
+| `webfreak.debug` (script: `webfreak.code-debug`) | debug | yocto M, cpp O | fedora: `gdb` |
 | `ms-vscode.cmake-tools` | cmake | cmake M | fedora: `cmake` |
-| `twxs.cmake` | cmake | cmake M | |
+| `twxs.cmake` | cmake | — (deprecated → `ms-vscode.cmake-tools`) | |
 | `cheshirekow.cmake-format` | cmake | cmake M | fedora: `cmake-format` |
 | `13xforever.language-x86-64-assembly` | asm | asm M | |
-| `yoctoproject.yocto-bitbake` | yocto | yocto M | |
-| `timonwong.shellcheck` | shell | shell M (yocto includes shell) | fedora: `ShellCheck` |
+| `yocto-project.yocto-bitbake` (script: `yoctoproject.yocto-bitbake`) | yocto | yocto M | |
+| `timonwong.shellcheck` | shell | shell M (yocto includes shell) | — (bundled by the extension) |
 | `eamodio.gitlens` | git | git M | |
 
 Bundle includes: `cpp` → `cmake`, `yocto` → `shell`.
@@ -55,7 +65,7 @@ The "Why" comments of the script become the `why` fields; the setup hints
 | `kylinideteam.kylin-cpp-pack` | — (meta pack, just remove) | cpp |
 | `kylinideteam.kylin-clangd` | `llvm-vs-code-extensions.vscode-clangd` | cpp |
 | `kylinideteam.kylin-cmake-tools` | `ms-vscode.cmake-tools` | cmake |
-| `kylinideteam.cppdebug` | `webfreak.code-debug` | cpp |
+| `kylinideteam.cppdebug` | `webfreak.debug` | cpp |
 | `franneck94.vscode-c-cpp-dev-extension-pack` | — (meta pack) | cpp |
 | `franneck94.c-cpp-runner` | `ms-vscode.cmake-tools` | cpp |
 | `franneck94.vscode-c-cpp-config` | `llvm-vs-code-extensions.vscode-clangd` | cpp |
@@ -86,6 +96,6 @@ The "Why" comments of the script become the `why` fields; the setup hints
 
 ## State of this machine (2026-12-03)
 
-`yoctoproject.yocto-bitbake`, `webfreak.code-debug`, `timonwong.shellcheck`
+`yocto-project.yocto-bitbake`, `webfreak.debug`, `timonwong.shellcheck`
 and `eamodio.gitlens` are not installed — not intentionally. After M1,
 `codium-setup bundle apply yocto git` installs them.

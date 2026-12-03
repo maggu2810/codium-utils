@@ -60,7 +60,6 @@ name = "CMake"
 description = "CMake workflow, language support and formatting."
 extensions = [
   "ms-vscode.cmake-tools",
-  "twxs.cmake",
   "cheshirekow.cmake-format",
 ]
 removes = [
@@ -79,7 +78,7 @@ extensions = [
 optional = [
   "cschlosser.doxdocgen",
   "vadimcn.vscode-lldb",
-  "webfreak.code-debug",
+  "webfreak.debug",
 ]
 removes = [
   "kylinideteam.kylin-cpp-pack",
@@ -102,8 +101,8 @@ name = "Yocto / embedded Linux"
 description = "BitBake support and GDB remote debugging for embedded targets."
 includes = ["shell"]
 extensions = [
-  "yoctoproject.yocto-bitbake",
-  "webfreak.code-debug",
+  "yocto-project.yocto-bitbake",
+  "webfreak.debug",
 ]
 
 [bundles.git]
@@ -252,9 +251,15 @@ linux.arch = ["cmake"]
 macos.brew = ["cmake"]
 
 [extensions."twxs.cmake"]
-name = "CMake"
+name = "CMake (twxs)"
 category = "cmake"
-why = "Syntax highlighting, snippets, and language support for CMakeLists.txt and *.cmake files."
+status = "deprecated"
+replaced_by = ["ms-vscode.cmake-tools"]
+why = """
+Unmaintained since 2020. CMake Tools 1.20+ ships its own CMake language
+support (highlighting, completion, hover); the CMake Tools maintainers state
+that twxs.cmake is no longer needed
+(https://github.com/microsoft/vscode-cmake-tools/issues/4288)."""
 
 [extensions."cheshirekow.cmake-format"]
 name = "cmake-format"
@@ -281,10 +286,11 @@ why = "Replaced by the standard CMake Tools extension maintained by ms-vscode."
 name = "CodeLLDB"
 category = "debug"
 why = """
-LLDB debugger integration for native/local C/C++ debugging. Does not replace
+LLDB debugger integration for native/local C/C++ debugging (self-contained,
+ships its own LLDB). Does not replace
 GDB; useful for local projects where LLDB fits."""
 
-[extensions."webfreak.code-debug"]
+[extensions."webfreak.debug"]
 name = "Native Debug"
 category = "debug"
 why = """
@@ -293,7 +299,7 @@ Yocto / embedded targets with the SDK cross-GDB or gdb-multiarch on the PC."""
 notes = """
 Target side: gdbserver in the image and debug symbols, e.g.
 EXTRA_IMAGE_FEATURES += "tools-debug dbg-pkgs"."""
-[extensions."webfreak.code-debug".system_packages]
+[extensions."webfreak.debug".system_packages]
 linux.fedora = ["gdb"]
 linux.debian = ["gdb", "gdb-multiarch"]
 linux.arch = ["gdb"]
@@ -302,7 +308,7 @@ linux.arch = ["gdb"]
 name = "Kylin C/C++ Debug"
 category = "debug"
 status = "deprecated"
-replaced_by = ["webfreak.code-debug"]
+replaced_by = ["webfreak.debug"]
 why = "Replaced by Native Debug for a GDB-oriented embedded / Yocto workflow."
 
 # =============================================================================
@@ -318,7 +324,7 @@ why = "Syntax highlighting and language support for x86/x86-64 assembly code."
 # Yocto / BitBake
 # =============================================================================
 
-[extensions."yoctoproject.yocto-bitbake"]
+[extensions."yocto-project.yocto-bitbake"]
 name = "Yocto Project BitBake"
 category = "yocto"
 why = """
@@ -336,11 +342,9 @@ category = "shell"
 why = """
 Static analysis for shell scripts and shell fragments in BitBake recipes,
 classes, configuration scripts, and development tooling."""
-[extensions."timonwong.shellcheck".system_packages]
-linux.fedora = ["ShellCheck"]
-linux.debian = ["shellcheck"]
-linux.arch = ["shellcheck"]
-macos.brew = ["shellcheck"]
+notes = """
+Bundles ShellCheck binaries for common platforms; a system ShellCheck is
+only needed to use a different version (setting "shellcheck.executablePath")."""
 
 # =============================================================================
 # Git

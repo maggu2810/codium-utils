@@ -189,7 +189,11 @@ pub enum BundleCommand {
 #[derive(Debug, Subcommand)]
 pub enum CatalogCommand {
     /// Validate the catalog
-    Check,
+    Check {
+        /// Also verify on Open VSX that every extension id exists (network)
+        #[arg(long)]
+        verify: bool,
+    },
     /// Show which catalog is in effect and why
     Path,
     /// Print the embedded default catalog

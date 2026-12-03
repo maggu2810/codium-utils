@@ -30,7 +30,8 @@ codium-setup install <id>...
 codium-setup remove <id>...
 codium-setup replace              # replace all installed deprecated extensions
 codium-setup update [<id>...]     # default: update all
-codium-setup catalog check|path|default|export|schema
+codium-setup catalog check [--verify]   # --verify: every id exists on Open VSX
+codium-setup catalog path|default|export|schema
 codium-setup config show
 ```
 

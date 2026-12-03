@@ -105,7 +105,7 @@ codium-setup bundle list
 codium-setup bundle show <bundle>
 codium-setup bundle apply <bundle>... [--with-optional | --with <id>...]
 codium-setup update [<id>...]        # default: all
-codium-setup catalog check           # validate catalog
+codium-setup catalog check [--verify] # validate catalog (--verify: ids exist on Open VSX)
 codium-setup catalog path            # which catalog is in effect, and why
 codium-setup catalog default         # print the embedded default catalog
 codium-setup catalog export          # installed → TOML snippet

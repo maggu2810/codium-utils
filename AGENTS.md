@@ -45,6 +45,7 @@ Read the documents relevant to your task before changing anything.
 | [docs/user-interface.md](docs/user-interface.md) | TUI layout, key bindings, CLI subcommands |
 | [docs/roadmap.md](docs/roadmap.md) | Milestones and their scope |
 | [docs/migration.md](docs/migration.md) | How the old script maps onto catalog entries and bundles |
+| [docs/catalog-review.md](docs/catalog-review.md) | Reviews of the catalog content (availability, maintenance, alternatives) |
 | [docs/open-questions.md](docs/open-questions.md) | Questions that still need a user decision |
 | [docs/decisions/](docs/decisions/README.md) | Architecture Decision Records (ADRs) |
 
