@@ -6,7 +6,7 @@ use ratatui::style::{Modifier, Style, Stylize};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, Wrap};
 
-use super::app::{App, Item, LogKind, MarketState, Mode, View};
+use super::app::{App, Column, Item, LogKind, MarketState, Mode, View};
 use crate::catalog::Membership;
 use crate::id::ExtensionId;
 use crate::inventory::State;
@@ -29,17 +29,9 @@ pub fn render(frame: &mut Frame<'_>, app: &mut App) {
     render_filter(frame, filter, app);
     let [left, right] =
         Layout::horizontal([Constraint::Percentage(58), Constraint::Percentage(42)]).areas(body);
-    match app.view {
-        View::Bundles => {
-            render_bundles(frame, left, app);
-            render_bundle_detail(frame, right, app);
-        }
-        _ => {
-            render_items(frame, left, app);
-            let id = app.selected_extension();
-            render_extension_detail(frame, right, app, id.as_ref());
-        }
-    }
+    let (left_col, right_col) = app.window();
+    render_column(frame, left, app, left_col);
+    render_column(frame, right, app, right_col);
     render_status(frame, status, app);
     render_footer(frame, footer, app);
 
@@ -50,6 +42,40 @@ pub fn render(frame: &mut Frame<'_>, app: &mut App) {
         Mode::Applying(_) => render_applying(frame, app),
         Mode::Search(_) => render_search(frame, app),
         Mode::Normal | Mode::Filter => {}
+    }
+}
+
+fn render_column(frame: &mut Frame<'_>, area: Rect, app: &mut App, column: Column) {
+    let focused = app.focus() == column;
+    match column {
+        Column::List => render_items(frame, area, app, focused),
+        Column::Bundles => render_bundles(frame, area, app, focused),
+        Column::Members => render_bundle_detail(frame, area, app, focused),
+        Column::Details => {
+            let id = app.selected_extension();
+            render_extension_detail(frame, area, app, id.as_ref(), focused);
+        }
+    }
+}
+
+/// Block of a pane; the focused one has a bold border and a `▸` marker.
+fn pane_block(title: String, focused: bool) -> Block<'static> {
+    let block = Block::default().borders(Borders::ALL);
+    if focused {
+        block
+            .border_style(Style::new().bold())
+            .title(Span::from(format!("▸{title}")).bold())
+    } else {
+        block.border_style(Style::new().dim()).title(title)
+    }
+}
+
+/// Row highlight: reversed in the focused pane, bold otherwise.
+fn row_highlight(focused: bool) -> Style {
+    if focused {
+        HIGHLIGHT
+    } else {
+        Style::new().add_modifier(Modifier::BOLD)
     }
 }
 
@@ -127,7 +153,7 @@ fn state_style(state: State) -> Style {
     }
 }
 
-fn render_items(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
+fn render_items(frame: &mut Frame<'_>, area: Rect, app: &mut App, focused: bool) {
     let items = app.items();
     let rows: Vec<Row<'_>> = items.iter().map(item_row).collect();
     let title = format!(" {} ({}) ", app.view.title(), items.len());
@@ -140,8 +166,8 @@ fn render_items(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
         ],
     )
     .header(Row::new(["", "Extension", "Version"]).bold())
-    .block(Block::default().borders(Borders::ALL).title(title))
-    .row_highlight_style(HIGHLIGHT);
+    .block(pane_block(title, focused))
+    .row_highlight_style(row_highlight(focused));
     frame.render_stateful_widget(table, area, &mut app.tables[app.view.index()]);
 }
 
@@ -204,8 +230,19 @@ fn paragraph_lines(lines: &mut Vec<Line<'static>>, title: &str, text: &str) {
     }
 }
 
-fn render_extension_detail(frame: &mut Frame<'_>, area: Rect, app: &App, id: Option<&ExtensionId>) {
-    let block = Block::default().borders(Borders::ALL).title(" Details ");
+fn render_extension_detail(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    app: &App,
+    id: Option<&ExtensionId>,
+    focused: bool,
+) {
+    let title = if focused {
+        " Details (↑↓ scroll) ".to_owned()
+    } else {
+        " Details ".to_owned()
+    };
+    let block = pane_block(title, focused);
     let Some(id) = id else {
         frame.render_widget(Paragraph::new("Nothing selected").block(block), area);
         return;
@@ -300,15 +337,17 @@ fn render_extension_detail(frame: &mut Frame<'_>, area: Rect, app: &App, id: Opt
     }
     lines.push(Line::default());
     lines.push(Line::from(id.open_vsx_url(&app.gallery_url)).dim());
+    let scroll = if focused { app.detail_scroll } else { 0 };
     frame.render_widget(
         Paragraph::new(lines)
             .block(block)
-            .wrap(Wrap { trim: false }),
+            .wrap(Wrap { trim: false })
+            .scroll((scroll, 0)),
         area,
     );
 }
 
-fn render_bundles(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
+fn render_bundles(frame: &mut Frame<'_>, area: Rect, app: &mut App, focused: bool) {
     let keys = app.bundle_keys();
     let rows: Vec<Row<'_>> = keys
         .iter()
@@ -340,11 +379,6 @@ fn render_bundles(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
             ])
         })
         .collect();
-    let border = if app.members_focus {
-        Style::new().dim()
-    } else {
-        Style::new()
-    };
     let table = Table::new(
         rows,
         [
@@ -354,29 +388,13 @@ fn render_bundles(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
         ],
     )
     .header(Row::new(["", "Bundle", "Inst."]).bold())
-    .block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(border)
-            .title(format!(" Bundles ({}) ", keys.len())),
-    )
-    .row_highlight_style(if app.members_focus {
-        Style::new().add_modifier(Modifier::BOLD)
-    } else {
-        HIGHLIGHT
-    });
+    .block(pane_block(format!(" Bundles ({}) ", keys.len()), focused))
+    .row_highlight_style(row_highlight(focused));
     frame.render_stateful_widget(table, area, &mut app.tables[2]);
 }
 
-fn render_bundle_detail(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(if app.members_focus {
-            Style::new().bold()
-        } else {
-            Style::new()
-        })
-        .title(" Members ");
+fn render_bundle_detail(frame: &mut Frame<'_>, area: Rect, app: &mut App, focused: bool) {
+    let block = pane_block(" Members ".to_owned(), focused);
     let Some(key) = app.selected_bundle() else {
         frame.render_widget(Paragraph::new("No bundle").block(block), area);
         return;
@@ -459,8 +477,12 @@ fn render_bundle_detail(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
             Constraint::Length(3),
         ],
     )
-    .row_highlight_style(if app.members_focus {
+    // Without focus the member cursor is only shown once the user has been
+    // in the member list (focus on members or details).
+    .row_highlight_style(if focused {
         HIGHLIGHT
+    } else if app.focus() == Column::Details {
+        Style::new().add_modifier(Modifier::BOLD)
     } else {
         Style::new()
     });
@@ -505,25 +527,34 @@ fn render_status(frame: &mut Frame<'_>, area: Rect, app: &App) {
 }
 
 fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &App) {
-    let keys: &[(&str, &str)] = match (&app.mode, app.view) {
-        (Mode::Filter, _) => &[("type", "filter"), ("Enter", "done"), ("Esc", "clear")],
-        (Mode::Search(s), _) if s.editing => {
+    let keys: &[(&str, &str)] = match (&app.mode, app.view, app.focus()) {
+        (Mode::Filter, ..) => &[("type", "filter"), ("Enter", "done"), ("Esc", "clear")],
+        (Mode::Search(s), ..) if s.editing => {
             &[("type", "query"), ("Enter", "search"), ("Esc", "close")]
         }
-        (Mode::Search(_), _) => &[
+        (Mode::Search(_), ..) => &[
             ("i/Space", "mark install"),
             ("/", "new query"),
             ("o", "open"),
             ("Esc", "close"),
         ],
-        (_, View::Bundles) if app.members_focus => &[
-            ("Space", "toggle optional"),
-            ("←", "bundles"),
+        (_, _, Column::Details) => &[
+            ("↑↓", "scroll"),
+            ("←", "back"),
+            ("i/d/r/u", "mark"),
             ("o", "open"),
             ("a", "apply"),
             ("?", "help"),
         ],
-        (_, View::Bundles) => &[
+        (_, View::Bundles, Column::Members) => &[
+            ("Space", "toggle optional"),
+            ("→", "details"),
+            ("←", "back"),
+            ("i/d/u", "mark"),
+            ("a", "apply"),
+            ("?", "help"),
+        ],
+        (_, View::Bundles, _) => &[
             ("Space", "mark bundle"),
             ("→", "members"),
             ("a", "apply"),
@@ -569,6 +600,7 @@ fn render_help(frame: &mut Frame<'_>) {
     let rows = [
         ("↑↓ j k PgUp PgDn g G", "navigate"),
         ("Tab 1 2 3", "switch view"),
+        ("→ ← (l h)", "next / previous pane (column view)"),
         ("/", "filter by id, name, tag"),
         ("c", "cycle category filter"),
         ("i / d", "mark install / remove"),
@@ -576,7 +608,7 @@ fn render_help(frame: &mut Frame<'_>) {
         ("u / U", "mark update / update all"),
         ("Space", "toggle mark (install, replace)"),
         ("Bundles: Space", "mark bundle"),
-        ("Bundles: → ←", "select optional members"),
+        ("Bundles: members", "Space selects optional members"),
         ("a or p", "show plan, then apply"),
         ("x", "clear all marks"),
         ("o", "open Open VSX page"),

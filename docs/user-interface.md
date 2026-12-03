@@ -43,21 +43,34 @@ Status markers (also distinguishable without colour):
    replace all".
 2. **Catalog** — all catalog extensions sorted by category (catalog order),
    installed or not; filter by text and category.
-3. **Bundles** — list of bundles with installed/mandatory counts; the right
-   pane shows the resolved members (including included bundles):
-   mandatory ones checked and fixed, optional ones toggleable, each with its
-   install state, plus the extensions the bundle removes. `Space`/`Enter`
-   marks the bundle; `→`/`l` moves the focus into the member list, where
-   `Space` selects optional members; `←`/`h`/`Esc` goes back.
+3. **Bundles** — list of bundles with installed/mandatory counts, the
+   resolved members of the selected bundle (including included bundles;
+   mandatory ones checked and fixed, optional ones toggleable with
+   `Space`), the extensions the bundle removes, and the details of the
+   selected member.
 
-The detail pane (right) always shows the selected item, including the
-latest Open VSX version and, for extensions not in the catalog, the Open VSX
-description.
+### Column navigation
 
-Unless offline, Open VSX information for all installed extensions is
-fetched in the background at start (and for newly installed ones after
-applying); the header shows `loading…`, `N update(s)`, `up to date`,
-`offline`, or an error.
+Each view is a row of columns (Miller columns); two adjacent columns are
+visible, the focused one has a bold border and a `▸` in its title:
+
+| View | Columns |
+|---|---|
+| Installed, Catalog | List → Details |
+| Bundles | Bundles → Members → Details |
+
+`→`/`l` and `←`/`h` step through the positions; with three columns:
+
+| Position | Left pane | Right pane |
+|---|---|---|
+| 1 | **Bundles** (focus) | Members |
+| 2 | Bundles | **Members** (focus) |
+| 3 | **Members** (focus) | Details (follows the member cursor) |
+| 4 | Members | **Details** (focus, `↑↓`/`PgUp`/`PgDn` scroll) |
+
+`Esc` also steps back. Marking keys (`i`, `d`, `r`, `u`, `o`) always act on
+the extension shown in the details, whichever pane has the focus. The
+position is remembered per view.
 
 ### Interaction model
 

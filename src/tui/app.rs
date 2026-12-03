@@ -38,6 +38,36 @@ impl View {
     }
 }
 
+/// A pane of the column navigation (Miller columns). Two adjacent columns
+/// are visible at a time; `→`/`←` move the focus and slide the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Column {
+    List,
+    Bundles,
+    Members,
+    Details,
+}
+
+impl View {
+    pub fn columns(self) -> &'static [Column] {
+        match self {
+            View::Bundles => &[Column::Bundles, Column::Members, Column::Details],
+            View::Installed | View::Catalog => &[Column::List, Column::Details],
+        }
+    }
+}
+
+/// Window start and focused column for navigation position `nav`.
+///
+/// With columns `[A, B, C]` the positions are: `A* B`, `A B*`, `B* C`,
+/// `B C*` — so after sliding, the list stays focused while the next column
+/// is shown live, and one more step focuses that column.
+pub fn nav_layout(nav: usize, columns: usize) -> (usize, usize) {
+    let max = 2 * columns.saturating_sub(1) - 1;
+    let nav = nav.min(max);
+    (nav / 2, nav.div_ceil(2))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
     Install,
@@ -173,7 +203,10 @@ pub struct App {
     pub update_all: bool,
     pub tables: [TableState; 3],
     pub members: TableState,
-    pub members_focus: bool,
+    /// Column navigation position per view (see [`nav_layout`]).
+    pub nav: [usize; 3],
+    /// Scroll offset of the details pane when it has the focus.
+    pub detail_scroll: u16,
     pub mode: Mode,
     pub status: Option<String>,
     pub should_quit: bool,
@@ -205,7 +238,8 @@ impl App {
             update_all: false,
             tables: Default::default(),
             members: TableState::default(),
-            members_focus: false,
+            nav: [0; 3],
+            detail_scroll: 0,
             mode: Mode::Normal,
             status: None,
             should_quit: false,
@@ -336,54 +370,85 @@ impl App {
             .and_then(|i| items.into_iter().nth(i))
     }
 
-    /// The extension the detail pane / `o` refer to.
+    /// The two visible columns (left, right) of the current view.
+    pub fn window(&self) -> (Column, Column) {
+        let cols = self.view.columns();
+        let (start, _) = nav_layout(self.nav[self.view.index()], cols.len());
+        (cols[start], cols[start + 1])
+    }
+
+    /// The column that has the keyboard focus.
+    pub fn focus(&self) -> Column {
+        let cols = self.view.columns();
+        cols[nav_layout(self.nav[self.view.index()], cols.len()).1]
+    }
+
+    /// The extension the detail pane and `i`/`d`/`r`/`u`/`o` refer to.
     pub fn selected_extension(&self) -> Option<ExtensionId> {
-        match self.view {
-            View::Bundles if self.members_focus => {
+        match (self.view, self.focus()) {
+            (View::Bundles, Column::Bundles) => None,
+            (View::Bundles, _) => {
                 let key = self.selected_bundle()?;
                 let r = self.resolved(&key)?;
                 let i = self.members.selected()?;
                 r.members.get_index(i).map(|(id, _)| id.clone())
             }
-            View::Bundles => None,
             _ => self.selected_item().map(|i| i.id),
         }
     }
 
+    fn member_count(&self) -> usize {
+        self.selected_bundle()
+            .and_then(|k| self.resolved(&k))
+            .map_or(0, |r| r.members.len())
+    }
+
     fn list_len(&self) -> usize {
-        match self.view {
-            View::Bundles if self.members_focus => self
-                .selected_bundle()
-                .and_then(|k| self.resolved(&k))
-                .map_or(0, |r| r.members.len()),
-            View::Bundles => self.bundle_keys().len(),
-            _ => self.items().len(),
+        match self.focus() {
+            Column::Members => self.member_count(),
+            Column::Bundles => self.bundle_keys().len(),
+            Column::List => self.items().len(),
+            Column::Details => 0,
         }
     }
 
     /// Keeps all cursors inside their lists.
     pub fn clamp(&mut self) {
-        let saved = (self.view, self.members_focus);
-        for view in View::ALL {
-            self.view = view;
-            self.members_focus = false;
-            let len = self.list_len();
-            let t = &mut self.tables[view.index()];
+        fn fit(t: &mut TableState, len: usize) {
             t.select(match (len, t.selected()) {
                 (0, _) => None,
                 (n, Some(i)) => Some(i.min(n - 1)),
                 (_, None) => Some(0),
             });
         }
-        self.view = View::Bundles;
-        self.members_focus = true;
-        let len = self.list_len();
-        self.members.select(match (len, self.members.selected()) {
-            (0, _) => None,
-            (n, Some(i)) => Some(i.min(n - 1)),
-            (_, None) => Some(0),
-        });
-        (self.view, self.members_focus) = saved;
+        let saved = self.view;
+        for view in View::ALL {
+            self.view = view;
+            let len = if view == View::Bundles {
+                self.bundle_keys().len()
+            } else {
+                self.items().len()
+            };
+            fit(&mut self.tables[view.index()], len);
+        }
+        self.view = saved;
+        let len = self.member_count();
+        fit(&mut self.members, len);
+    }
+
+    fn nav_step(&mut self, forward: bool) {
+        let max = 2 * (self.view.columns().len() - 1) - 1;
+        let nav = &mut self.nav[self.view.index()];
+        if forward && *nav < max {
+            *nav += 1;
+        } else if !forward && *nav > 0 {
+            *nav -= 1;
+        } else {
+            return;
+        }
+        if self.focus() == Column::Details {
+            self.detail_scroll = 0;
+        }
     }
 
     // -----------------------------------------------------------------
@@ -592,8 +657,8 @@ impl App {
             KeyCode::Char('q') | KeyCode::Esc => {
                 if key.code == KeyCode::Esc && !self.filter.is_empty() {
                     self.filter.clear();
-                } else if key.code == KeyCode::Esc && self.members_focus {
-                    self.members_focus = false;
+                } else if key.code == KeyCode::Esc && self.nav[self.view.index()] > 0 {
+                    self.nav_step(false);
                 } else if self.pending() > 0 {
                     self.mode = Mode::ConfirmQuit;
                 } else {
@@ -606,6 +671,8 @@ impl App {
             KeyCode::Char('3') => self.set_view(View::Bundles),
             KeyCode::Tab => self.set_view(View::ALL[(self.view.index() + 1) % 3]),
             KeyCode::BackTab => self.set_view(View::ALL[(self.view.index() + 2) % 3]),
+            KeyCode::Right | KeyCode::Char('l') => self.nav_step(true),
+            KeyCode::Left | KeyCode::Char('h') => self.nav_step(false),
             KeyCode::Down | KeyCode::Char('j') => self.move_cursor(1),
             KeyCode::Up | KeyCode::Char('k') => self.move_cursor(-1),
             KeyCode::PageDown => self.move_cursor(10),
@@ -614,12 +681,6 @@ impl App {
             KeyCode::End | KeyCode::Char('G') => self.move_cursor(isize::MAX),
             KeyCode::Char('/') => self.mode = Mode::Filter,
             KeyCode::Char('c') => self.cycle_category(),
-            KeyCode::Right | KeyCode::Char('l') if self.view == View::Bundles => {
-                self.members_focus = true;
-            }
-            KeyCode::Left | KeyCode::Char('h') if self.view == View::Bundles => {
-                self.members_focus = false;
-            }
             KeyCode::Char(' ') | KeyCode::Enter if self.view == View::Bundles => {
                 self.toggle_bundle()
             }
@@ -735,15 +796,24 @@ impl App {
 
     fn set_view(&mut self, view: View) {
         self.view = view;
-        self.members_focus = false;
+        self.detail_scroll = 0;
     }
 
     fn move_cursor(&mut self, delta: isize) {
+        let focus = self.focus();
+        if focus == Column::Details {
+            let d = i32::try_from(delta.clamp(-1000, 1000)).unwrap_or(0);
+            self.detail_scroll = match d {
+                -1000 => 0,
+                d => u16::try_from((i32::from(self.detail_scroll) + d).clamp(0, 1000)).unwrap_or(0),
+            };
+            return;
+        }
         let len = self.list_len();
         if len == 0 {
             return;
         }
-        let state = if self.view == View::Bundles && self.members_focus {
+        let state = if focus == Column::Members {
             &mut self.members
         } else {
             &mut self.tables[self.view.index()]
@@ -751,8 +821,11 @@ impl App {
         let cur = state.selected().unwrap_or(0) as isize;
         let next = cur.saturating_add(delta).clamp(0, len as isize - 1);
         state.select(Some(next as usize));
-        if self.view == View::Bundles && !self.members_focus && next != cur {
-            self.members.select(Some(0));
+        if next != cur {
+            self.detail_scroll = 0;
+            if focus == Column::Bundles {
+                self.members.select(Some(0));
+            }
         }
     }
 
@@ -839,7 +912,7 @@ impl App {
         let Some(key) = self.selected_bundle() else {
             return;
         };
-        if self.members_focus {
+        if self.focus() != Column::Bundles {
             let Some((id, membership)) = self.resolved(&key).and_then(|r| {
                 self.members
                     .selected()
@@ -1061,6 +1134,60 @@ mod tests {
         app.on_key(key(KeyCode::Esc));
         assert!(matches!(app.mode, Mode::Normal));
         assert_eq!(app.pending(), 1);
+    }
+
+    #[test]
+    fn column_navigation_in_bundles_view() {
+        assert_eq!(nav_layout(0, 3), (0, 0));
+        assert_eq!(nav_layout(1, 3), (0, 1));
+        assert_eq!(nav_layout(2, 3), (1, 1));
+        assert_eq!(nav_layout(3, 3), (1, 2));
+        assert_eq!(nav_layout(9, 2), (0, 1));
+
+        let mut app = app(&[]);
+        app.on_key(key(KeyCode::Char('3')));
+        assert_eq!(app.window(), (Column::Bundles, Column::Members));
+        assert_eq!(app.focus(), Column::Bundles);
+        app.on_key(key(KeyCode::Right));
+        assert_eq!(app.focus(), Column::Members);
+        app.on_key(key(KeyCode::Right));
+        assert_eq!(app.window(), (Column::Members, Column::Details));
+        assert_eq!(app.focus(), Column::Members);
+        app.on_key(key(KeyCode::Down));
+        assert_eq!(
+            app.selected_extension().map(|i| i.to_string()).as_deref(),
+            Some("a.dbg")
+        );
+        app.on_key(key(KeyCode::Right));
+        assert_eq!(app.focus(), Column::Details);
+        app.on_key(key(KeyCode::Down));
+        assert_eq!(app.detail_scroll, 1);
+        // Marking still refers to the shown extension.
+        app.on_key(key(KeyCode::Char('i')));
+        assert_eq!(app.marks.len(), 1);
+        app.on_key(key(KeyCode::Right));
+        assert_eq!(app.focus(), Column::Details);
+        for _ in 0..3 {
+            app.on_key(key(KeyCode::Left));
+        }
+        assert_eq!(app.focus(), Column::Bundles);
+        // Esc steps back before quitting.
+        app.on_key(key(KeyCode::Right));
+        app.on_key(key(KeyCode::Esc));
+        assert_eq!(app.focus(), Column::Bundles);
+        assert!(!app.should_quit);
+    }
+
+    #[test]
+    fn details_focus_in_list_views() {
+        let mut app = app(&["a.lsp"]);
+        assert_eq!(app.window(), (Column::List, Column::Details));
+        app.on_key(key(KeyCode::Right));
+        assert_eq!(app.focus(), Column::Details);
+        app.on_key(key(KeyCode::Char('d')));
+        assert_eq!(app.pending(), 1);
+        app.on_key(key(KeyCode::Left));
+        assert_eq!(app.focus(), Column::List);
     }
 
     #[test]
