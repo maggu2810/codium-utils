@@ -21,10 +21,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     let settings = Settings::load(&cli.global.overrides())?;
     let ctx = Context::new(settings, cli.global.verbose);
     match &cli.command {
-        None | Some(Command::Tui) => {
-            eprintln!("The terminal UI is not implemented yet; see `codium-setup --help`.");
-            Ok(ExitCode::from(2))
-        }
+        None | Some(Command::Tui) => codium_setup::tui::run(&ctx),
         Some(Command::List(args)) => commands::list(&ctx, args),
         Some(Command::Show { id }) => commands::show(&ctx, id),
         Some(Command::Install { ids, confirm }) => commands::install(&ctx, ids, *confirm),

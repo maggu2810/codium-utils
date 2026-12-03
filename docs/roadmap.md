@@ -25,7 +25,7 @@ Status: **agreed** (2026-12-03). Implementation approved 2026-12-03.
 *Done when* `codium-setup bundle apply markdown cpp yocto git --yes`
 reproduces what the old script did.
 
-## M2 — TUI
+## M2 — TUI (done 2026-12-03)
 
 - Installed / Catalog / Bundles views, filter, detail pane.
 - Marking, plan dialog, apply with progress on worker thread.

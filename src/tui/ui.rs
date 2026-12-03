@@ -1,0 +1,681 @@
+//! Rendering of the TUI.
+
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Modifier, Style, Stylize};
+use ratatui::text::{Line, Span, Text};
+use ratatui::widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, Wrap};
+
+use super::app::{App, Item, LogKind, Mode, View};
+use crate::catalog::Membership;
+use crate::id::ExtensionId;
+use crate::inventory::State;
+use crate::plan::Action;
+use crate::platform;
+
+const HIGHLIGHT: Style = Style::new().add_modifier(Modifier::REVERSED);
+
+pub fn render(frame: &mut Frame<'_>, app: &mut App) {
+    let [header, filter, body, status, footer] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Min(5),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(frame.area());
+
+    render_header(frame, header, app);
+    render_filter(frame, filter, app);
+    let [left, right] =
+        Layout::horizontal([Constraint::Percentage(58), Constraint::Percentage(42)]).areas(body);
+    match app.view {
+        View::Bundles => {
+            render_bundles(frame, left, app);
+            render_bundle_detail(frame, right, app);
+        }
+        _ => {
+            render_items(frame, left, app);
+            let id = app.selected_extension();
+            render_extension_detail(frame, right, app, id.as_ref());
+        }
+    }
+    render_status(frame, status, app);
+    render_footer(frame, footer, app);
+
+    match &app.mode {
+        Mode::Help => render_help(frame),
+        Mode::ConfirmQuit => render_confirm_quit(frame, app),
+        Mode::Plan { .. } => render_plan(frame, app),
+        Mode::Applying(_) => render_applying(frame, app),
+        Mode::Normal | Mode::Filter => {}
+    }
+}
+
+fn render_header(frame: &mut Frame<'_>, area: Rect, app: &App) {
+    let mut spans = vec![
+        Span::from(" codium-setup ").bold().reversed(),
+        Span::raw(" "),
+    ];
+    for (i, v) in View::ALL.iter().enumerate() {
+        let label = format!("[{}] {} ", i + 1, v.title());
+        spans.push(if *v == app.view {
+            Span::from(label).bold().underlined()
+        } else {
+            Span::from(label)
+        });
+    }
+    let mut right = Vec::new();
+    if let Some(label) = &app.catalog_label {
+        right.push(Span::from(format!("catalog: {label}  ")).dim());
+    }
+    let pending = app.pending();
+    right.push(if pending > 0 {
+        Span::from(format!("{pending} pending ")).yellow().bold()
+    } else {
+        Span::from("no changes marked ").dim()
+    });
+    let [l, r] = Layout::horizontal([Constraint::Min(0), Constraint::Length(line_width(&right))])
+        .areas(area);
+    frame.render_widget(Line::from(spans), l);
+    frame.render_widget(Line::from(right), r);
+}
+
+fn line_width(spans: &[Span<'_>]) -> u16 {
+    u16::try_from(spans.iter().map(Span::width).sum::<usize>()).unwrap_or(u16::MAX)
+}
+
+fn render_filter(frame: &mut Frame<'_>, area: Rect, app: &App) {
+    let editing = matches!(app.mode, Mode::Filter);
+    let mut spans = vec![Span::from(" Filter: ").dim()];
+    if app.filter.is_empty() && !editing {
+        spans.push(Span::from("(press /)").dim());
+    } else {
+        spans.push(Span::from(app.filter.clone()).bold());
+    }
+    if editing {
+        spans.push(Span::from("▏").bold());
+    }
+    if app.view != View::Bundles {
+        spans.push(Span::from("   Category: ").dim());
+        spans.push(Span::from(
+            app.category.as_deref().map_or("all".to_owned(), |c| {
+                app.catalog.category_name(c).to_owned()
+            }),
+        ));
+        spans.push(Span::from(" (c)").dim());
+    }
+    frame.render_widget(Line::from(spans), area);
+}
+
+fn state_style(state: State) -> Style {
+    match state {
+        State::Known => Style::new().green(),
+        State::Unknown => Style::new().cyan(),
+        State::Deprecated => Style::new().yellow(),
+        State::NotInstalled => Style::new(),
+    }
+}
+
+fn render_items(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
+    let items = app.items();
+    let rows: Vec<Row<'_>> = items.iter().map(item_row).collect();
+    let title = format!(" {} ({}) ", app.view.title(), items.len());
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(2),
+            Constraint::Min(10),
+            Constraint::Length(10),
+        ],
+    )
+    .header(Row::new(["", "Extension", "Version"]).bold())
+    .block(Block::default().borders(Borders::ALL).title(title))
+    .row_highlight_style(HIGHLIGHT);
+    frame.render_stateful_widget(table, area, &mut app.tables[app.view.index()]);
+}
+
+fn item_row(item: &Item) -> Row<'static> {
+    let (marker, style) = match item.mark {
+        Some(m) => (m.marker().to_owned(), Style::new().magenta().bold()),
+        None => (item.state.marker().to_owned(), state_style(item.state)),
+    };
+    let mut name = item.id.to_string();
+    if item.state == State::Deprecated && !item.replaced_by.is_empty() {
+        name.push_str(" →R");
+    }
+    Row::new([
+        Cell::from(marker).style(style),
+        Cell::from(name).style(if item.state == State::Deprecated {
+            Style::new().yellow()
+        } else {
+            Style::new()
+        }),
+        Cell::from(item.version.clone().unwrap_or_default()).dim(),
+    ])
+}
+
+fn label(text: &str) -> Span<'static> {
+    Span::from(format!("{text}: ")).bold()
+}
+
+fn paragraph_lines(lines: &mut Vec<Line<'static>>, title: &str, text: &str) {
+    lines.push(Line::default());
+    lines.push(Line::from(label(title)));
+    for l in text.trim().lines() {
+        lines.push(Line::from(l.to_owned()));
+    }
+}
+
+fn render_extension_detail(frame: &mut Frame<'_>, area: Rect, app: &App, id: Option<&ExtensionId>) {
+    let block = Block::default().borders(Borders::ALL).title(" Details ");
+    let Some(id) = id else {
+        frame.render_widget(Paragraph::new("Nothing selected").block(block), area);
+        return;
+    };
+    let entry = app.catalog.extension(id);
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    lines.push(Line::from(
+        Span::from(entry.map_or(id.to_string(), |e| e.display_name().to_owned())).bold(),
+    ));
+    if entry.is_some_and(|e| e.name.is_some()) {
+        lines.push(Line::from(id.to_string()).dim());
+    }
+    lines.push(Line::default());
+    lines.push(Line::from(vec![
+        label("Installed"),
+        Span::raw(
+            app.inventory
+                .version(id)
+                .map_or("no".to_owned(), |v| format!("yes, {v}")),
+        ),
+    ]));
+    match entry {
+        None => lines.push(Line::from("Not in catalog").cyan()),
+        Some(e) => {
+            lines.push(Line::from(vec![
+                label("Category"),
+                Span::raw(app.catalog.category_name(&e.category).to_owned()),
+            ]));
+            if e.is_deprecated() {
+                let mut s = "deprecated".to_owned();
+                if !e.replaced_by.is_empty() {
+                    s.push_str(&format!(
+                        " → {}",
+                        e.replaced_by
+                            .iter()
+                            .map(ExtensionId::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ));
+                }
+                lines.push(Line::from(vec![label("Status"), Span::from(s).yellow()]));
+            }
+            let bundles = app.catalog.bundles_of(id);
+            if !bundles.is_empty() {
+                let list = bundles
+                    .iter()
+                    .map(|(b, m)| match m {
+                        Membership::Mandatory => b.key.clone(),
+                        Membership::Optional => format!("{} (opt.)", b.key),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                lines.push(Line::from(vec![label("Bundles"), Span::raw(list)]));
+            }
+            for (source, pkgs) in app.platform.select(&e.system_packages) {
+                let text = platform::install_command(source, pkgs)
+                    .unwrap_or_else(|| format!("{source}: {}", pkgs.join(" ")));
+                lines.push(Line::from(vec![label("System"), Span::raw(text)]));
+            }
+            if let Some(d) = &e.description {
+                paragraph_lines(&mut lines, "Description", d);
+            }
+            if let Some(w) = &e.why {
+                paragraph_lines(&mut lines, "Why", w);
+            }
+            if let Some(n) = &e.notes {
+                paragraph_lines(&mut lines, "Notes", n);
+            }
+        }
+    }
+    lines.push(Line::default());
+    lines.push(Line::from(id.open_vsx_url(&app.gallery_url)).dim());
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block)
+            .wrap(Wrap { trim: false }),
+        area,
+    );
+}
+
+fn render_bundles(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
+    let keys = app.bundle_keys();
+    let rows: Vec<Row<'_>> = keys
+        .iter()
+        .filter_map(|k| app.catalog.bundle(k))
+        .map(|b| {
+            let r = app.catalog.resolve_bundles(&[&b.key]).unwrap_or_default();
+            let mandatory: Vec<_> = r.mandatory().collect();
+            let done = mandatory
+                .iter()
+                .filter(|id| app.inventory.is_installed(id))
+                .count();
+            let complete = done == mandatory.len();
+            let marked = app.bundle_marks.contains_key(&b.key);
+            Row::new([
+                Cell::from(if marked {
+                    "+"
+                } else if complete {
+                    "✓"
+                } else {
+                    " "
+                })
+                .style(if marked {
+                    Style::new().magenta().bold()
+                } else {
+                    Style::new().green()
+                }),
+                Cell::from(b.name.clone()),
+                Cell::from(format!("{done}/{}", mandatory.len())).dim(),
+            ])
+        })
+        .collect();
+    let border = if app.members_focus {
+        Style::new().dim()
+    } else {
+        Style::new()
+    };
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(2),
+            Constraint::Min(10),
+            Constraint::Length(6),
+        ],
+    )
+    .header(Row::new(["", "Bundle", "Inst."]).bold())
+    .block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(border)
+            .title(format!(" Bundles ({}) ", keys.len())),
+    )
+    .row_highlight_style(if app.members_focus {
+        Style::new().add_modifier(Modifier::BOLD)
+    } else {
+        HIGHLIGHT
+    });
+    frame.render_stateful_widget(table, area, &mut app.tables[2]);
+}
+
+fn render_bundle_detail(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(if app.members_focus {
+            Style::new().bold()
+        } else {
+            Style::new()
+        })
+        .title(" Members ");
+    let Some(key) = app.selected_bundle() else {
+        frame.render_widget(Paragraph::new("No bundle").block(block), area);
+        return;
+    };
+    let Some(resolved) = app.resolved(&key) else {
+        return;
+    };
+    let bundle = app.catalog.bundle(&key);
+    let selection = app.bundle_marks.get(&key);
+
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let desc_lines: Vec<Line<'static>> = bundle
+        .into_iter()
+        .flat_map(|b| {
+            let mut v = vec![Line::from(b.name.clone()).bold()];
+            if let Some(d) = &b.description {
+                v.push(Line::from(d.clone()).dim());
+            }
+            if resolved.bundles.len() > 1 {
+                v.push(Line::from(format!("includes: {}", resolved.bundles[1..].join(", "))).dim());
+            }
+            v
+        })
+        .collect();
+    let desc_height = u16::try_from(desc_lines.len())
+        .unwrap_or(0)
+        .saturating_add(1);
+    let removes_height = if resolved.removes.is_empty() {
+        0
+    } else {
+        u16::try_from(resolved.removes.len())
+            .unwrap_or(0)
+            .saturating_add(2)
+    };
+    let [desc, members, removes] = Layout::vertical([
+        Constraint::Length(desc_height),
+        Constraint::Min(3),
+        Constraint::Max(removes_height),
+    ])
+    .areas(inner);
+    frame.render_widget(Paragraph::new(desc_lines).wrap(Wrap { trim: false }), desc);
+
+    let rows: Vec<Row<'_>> = resolved
+        .members
+        .iter()
+        .map(|(id, m)| {
+            let installed = app.inventory.is_installed(id);
+            let check = match m {
+                Membership::Mandatory => "[x]",
+                Membership::Optional if selection.is_some_and(|s| s.contains(id)) => "[x]",
+                Membership::Optional => "[ ]",
+            };
+            Row::new([
+                Cell::from(check),
+                Cell::from(if installed { "✓" } else { " " }).green(),
+                Cell::from(id.to_string()),
+                Cell::from(match m {
+                    Membership::Mandatory => "",
+                    Membership::Optional => "opt",
+                })
+                .dim(),
+            ])
+        })
+        .collect();
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(3),
+            Constraint::Length(1),
+            Constraint::Min(10),
+            Constraint::Length(3),
+        ],
+    )
+    .row_highlight_style(if app.members_focus {
+        HIGHLIGHT
+    } else {
+        Style::new()
+    });
+    frame.render_stateful_widget(table, members, &mut app.members);
+
+    if !resolved.removes.is_empty() {
+        let mut lines = vec![Line::from("Removes:").bold()];
+        for id in &resolved.removes {
+            let installed = app.inventory.is_installed(id);
+            lines.push(Line::from(vec![
+                Span::from(if installed { "⚠ " } else { "  " }).yellow(),
+                Span::from(id.to_string()).dim(),
+            ]));
+        }
+        frame.render_widget(Paragraph::new(lines), removes);
+    }
+}
+
+fn render_status(frame: &mut Frame<'_>, area: Rect, app: &App) {
+    let line = if let Some(s) = &app.status {
+        Line::from(format!(" {s}"))
+    } else {
+        let dep = app.deprecated_installed();
+        if dep > 0 {
+            Line::from(format!(
+                " ⚠ {dep} deprecated extension(s) installed — press R to replace all"
+            ))
+            .yellow()
+        } else {
+            Line::default()
+        }
+    };
+    frame.render_widget(line, area);
+}
+
+fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &App) {
+    let keys: &[(&str, &str)] = match (&app.mode, app.view) {
+        (Mode::Filter, _) => &[("type", "filter"), ("Enter", "done"), ("Esc", "clear")],
+        (_, View::Bundles) if app.members_focus => &[
+            ("Space", "toggle optional"),
+            ("←", "bundles"),
+            ("o", "open"),
+            ("a", "apply"),
+            ("?", "help"),
+        ],
+        (_, View::Bundles) => &[
+            ("Space", "mark bundle"),
+            ("→", "members"),
+            ("a", "apply"),
+            ("x", "clear"),
+            ("?", "help"),
+            ("q", "quit"),
+        ],
+        _ => &[
+            ("i", "install"),
+            ("d", "remove"),
+            ("r", "replace"),
+            ("u", "update"),
+            ("a", "apply"),
+            ("/", "filter"),
+            ("?", "help"),
+            ("q", "quit"),
+        ],
+    };
+    let mut spans = Vec::new();
+    for (k, v) in keys {
+        spans.push(Span::from(format!(" {k} ")).reversed());
+        spans.push(Span::from(format!(" {v} ")));
+    }
+    frame.render_widget(Line::from(spans), area);
+}
+
+fn popup(frame: &mut Frame<'_>, width: u16, height: u16, title: &str) -> Rect {
+    let area = frame
+        .area()
+        .centered(Constraint::Max(width), Constraint::Max(height));
+    frame.render_widget(Clear, area);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(format!(" {title} "))
+        .bold();
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    inner
+}
+
+fn render_help(frame: &mut Frame<'_>) {
+    let rows = [
+        ("↑↓ j k PgUp PgDn g G", "navigate"),
+        ("Tab 1 2 3", "switch view"),
+        ("/", "filter by id, name, tag"),
+        ("c", "cycle category filter"),
+        ("i / d", "mark install / remove"),
+        ("r / R", "mark replace / replace all deprecated"),
+        ("u / U", "mark update / update all"),
+        ("Space", "toggle mark (install, replace)"),
+        ("Bundles: Space", "mark bundle"),
+        ("Bundles: → ←", "select optional members"),
+        ("a or p", "show plan, then apply"),
+        ("x", "clear all marks"),
+        ("o", "open Open VSX page"),
+        ("q / Esc", "quit"),
+    ];
+    let inner = popup(
+        frame,
+        64,
+        u16::try_from(rows.len()).unwrap_or(20) + 4,
+        "Help",
+    );
+    let mut lines: Vec<Line<'_>> = rows
+        .iter()
+        .map(|(k, v)| Line::from(vec![Span::from(format!("{k:<22}")).bold(), Span::raw(*v)]))
+        .collect();
+    lines.push(Line::default());
+    lines.push(Line::from("Markers: ✓ installed  ? not in catalog  ⚠ deprecated").dim());
+    lines.push(Line::from("         + install  - remove  ⇄ replace  ↻ update").dim());
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
+fn render_confirm_quit(frame: &mut Frame<'_>, app: &App) {
+    let inner = popup(frame, 50, 5, "Quit");
+    frame.render_widget(
+        Paragraph::new(Text::from(vec![
+            Line::from(format!("Discard {} pending change(s)?", app.pending())),
+            Line::default(),
+            Line::from("y: quit   any other key: back").dim(),
+        ])),
+        inner,
+    );
+}
+
+fn action_line(a: &Action) -> Line<'static> {
+    let style = match a {
+        Action::Uninstall { .. } => Style::new().red(),
+        Action::Install { .. } => Style::new().green(),
+        Action::Update { .. } | Action::UpdateAll => Style::new().cyan(),
+    };
+    Line::from(a.to_string()).style(style)
+}
+
+fn render_plan(frame: &mut Frame<'_>, app: &App) {
+    let Mode::Plan { plan, scroll } = &app.mode else {
+        return;
+    };
+    let area = frame.area();
+    let inner = popup(
+        frame,
+        area.width.saturating_sub(4),
+        area.height.saturating_sub(4),
+        "Plan",
+    );
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    for n in &plan.notes {
+        lines.push(Line::from(format!("note: {n}")).yellow());
+    }
+    for a in &plan.actions {
+        lines.push(action_line(a));
+    }
+    for s in &plan.skipped {
+        lines.push(Line::from(format!("skip       {}  ({})", s.id, s.reason)).dim());
+    }
+    lines.push(Line::default());
+    lines.push(if plan.is_empty() {
+        Line::from("Nothing to do. Any key: back").bold()
+    } else {
+        Line::from(format!(
+            "Enter/y: apply {} action(s)   Esc: back   ↑↓: scroll",
+            plan.actions.len()
+        ))
+        .bold()
+    });
+    frame.render_widget(
+        Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .scroll((*scroll, 0)),
+        inner,
+    );
+}
+
+fn render_applying(frame: &mut Frame<'_>, app: &App) {
+    let Mode::Applying(state) = &app.mode else {
+        return;
+    };
+    let area = frame.area();
+    let finished = state
+        .log
+        .iter()
+        .filter(|l| matches!(l.kind, LogKind::Ok | LogKind::Failed))
+        .count()
+        .min(state.total);
+    let title = if state.done {
+        "Applied".to_owned()
+    } else {
+        format!("Applying {finished}/{}", state.total)
+    };
+    let inner = popup(
+        frame,
+        area.width.saturating_sub(4),
+        area.height.saturating_sub(4),
+        &title,
+    );
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    for l in &state.log {
+        let (mark, style) = match l.kind {
+            LogKind::Running => ("…", Style::new().bold()),
+            LogKind::Ok => ("✓", Style::new().green()),
+            LogKind::Failed => ("✗", Style::new().red()),
+            LogKind::Info => (" ", Style::new()),
+        };
+        lines.push(Line::from(format!("{mark} {}", l.text)).style(style));
+        if let Some(d) = &l.detail {
+            for dl in d.lines() {
+                lines.push(Line::from(format!("    {dl}")).dim());
+            }
+        }
+    }
+    if state.done {
+        lines.push(Line::default());
+        lines.push(Line::from("Enter: close   ↑↓: scroll").bold());
+    }
+    // Keep the newest lines visible unless the user scrolled.
+    let height = usize::from(inner.height);
+    let auto = lines.len().saturating_sub(height);
+    let scroll = if state.scroll == 0 {
+        u16::try_from(auto).unwrap_or(u16::MAX)
+    } else {
+        state.scroll
+    };
+    frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), inner);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::app::tests_support::app;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    fn screen(app: &mut App) -> String {
+        let mut term = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        term.draw(|f| render(f, app)).unwrap();
+        let buf = term.backend().buffer().clone();
+        let mut out = String::new();
+        for y in 0..buf.area.height {
+            for x in 0..buf.area.width {
+                out.push_str(buf[(x, y)].symbol());
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    fn key(app: &mut App, c: KeyCode) {
+        app.on_key(KeyEvent::new(c, KeyModifiers::NONE));
+    }
+
+    #[test]
+    fn installed_view_shows_deprecated_banner_and_details() {
+        let mut app = app(&["old.lsp", "x.unknown"]);
+        let s = screen(&mut app);
+        assert!(s.contains("Installed (2)"), "{s}");
+        assert!(s.contains("old.lsp →R"), "{s}");
+        assert!(s.contains("press R to replace all"), "{s}");
+        assert!(s.contains("Status: deprecated → a.lsp"), "{s}");
+    }
+
+    #[test]
+    fn plan_and_bundle_views_render() {
+        let mut app = app(&[]);
+        key(&mut app, KeyCode::Char('3'));
+        let s = screen(&mut app);
+        assert!(s.contains("Members"), "{s}");
+        assert!(s.contains("[ ]"), "{s}");
+        key(&mut app, KeyCode::Char(' '));
+        key(&mut app, KeyCode::Char('a'));
+        let s = screen(&mut app);
+        assert!(s.contains("install    a.lsp  (bundle cpp)"), "{s}");
+        assert!(s.contains("Enter/y: apply 1 action(s)"), "{s}");
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Char('?'));
+        let s = screen(&mut app);
+        assert!(s.contains("Help"), "{s}");
+    }
+}

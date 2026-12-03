@@ -13,3 +13,4 @@ pub mod inventory;
 pub mod plan;
 pub mod platform;
 pub mod style;
+pub mod tui;

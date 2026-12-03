@@ -33,20 +33,22 @@ Status markers (also distinguishable without colour):
 | `?` | installed, not in catalog |
 | `⚠` | installed, deprecated (`→R` = replacement available) |
 | ` ` | not installed (catalog view) |
-| `+` / `-` / `↻` | pending install / remove / update |
-| `↑` | newer version on Open VSX (if network enabled) |
+| `+` / `-` / `⇄` / `↻` | pending install / remove / replace / update |
+| `↑` | newer version on Open VSX (if network enabled, M3) |
 
 ### Views
 
 1. **Installed** — all installed extensions with status; default view.
    A banner shows "N deprecated extensions installed — press `R` to
    replace all".
-2. **Catalog** — all catalog extensions grouped by category, installed or
-   not; filter by category, status, tag.
-3. **Bundles** — list of bundles; the right pane shows mandatory members
-   (checked, fixed) and optional members (unchecked, toggleable) with their
-   install state, plus the extensions the bundle removes. `Enter` toggles members,
-   `a` queues the bundle.
+2. **Catalog** — all catalog extensions sorted by category (catalog order),
+   installed or not; filter by text and category.
+3. **Bundles** — list of bundles with installed/mandatory counts; the right
+   pane shows the resolved members (including included bundles):
+   mandatory ones checked and fixed, optional ones toggleable, each with its
+   install state, plus the extensions the bundle removes. `Space`/`Enter`
+   marks the bundle; `→`/`l` moves the focus into the member list, where
+   `Space` selects optional members; `←`/`h`/`Esc` goes back.
 
 The detail pane (right) always shows the selected item.
 
@@ -58,20 +60,24 @@ Changes are **marked**, not executed immediately (like `aptitude`/`mc`):
 |---|---|
 | `↑`/`↓`, `j`/`k`, `PgUp`/`PgDn`, `g`/`G` | navigate |
 | `Tab`, `1`–`3` | switch view |
-| `/` | incremental filter on id/name/tags |
+| `/` | incremental filter on id/name/tags (`Enter` keeps, `Esc` clears) |
 | `c` | cycle category filter |
 | `i` | mark install |
 | `d` | mark remove |
 | `r` | mark replace (deprecated → successors) |
 | `R` | mark replace for all deprecated installed |
 | `u` / `U` | mark update / update all |
-| `Space` | toggle mark |
-| `p` | show pending plan |
-| `a` | apply: show plan → confirm → execute with progress |
+| `Space` | unmark, or mark install (not installed) / replace (deprecated) |
+| `a` or `p` | show plan → `Enter`/`y` applies with progress, `Esc` back |
 | `x` | clear all marks |
 | `o` | open marketplace page in browser |
 | `?` | help |
-| `q` | quit (asks if marks are pending) |
+| `q` / `Esc` | quit (asks if marks are pending); `Ctrl-C` quits at once |
+
+Marks are validated immediately (e.g. installing an installed extension is
+refused with a status message); conflicts between marks are reported when
+the plan is built. The plan is applied on a worker thread; afterwards the
+installed extensions are re-read and all marks are cleared.
 
 ## CLI
 
