@@ -1,0 +1,204 @@
+{
+  "$defs": {
+    "RawBundle": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extensions": {
+          "default": [],
+          "description": "Mandatory extensions.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "includes": {
+          "default": [],
+          "description": "Other bundles applied together with this one.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "optional": {
+          "default": [],
+          "description": "Optional extensions (offered, not preselected).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "removes": {
+          "default": [],
+          "description": "Extensions uninstalled when this bundle is applied.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "RawCategory": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "RawExtension": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "description": "Key of an entry in `[categories]`.",
+          "type": "string"
+        },
+        "conflicts_with": {
+          "default": [],
+          "description": "Extensions that should not be installed together with this one.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "description": {
+          "description": "What the extension does.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Display name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notes": {
+          "description": "Free-form hints (setup, configuration).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pre_release": {
+          "default": false,
+          "description": "Install the pre-release channel.",
+          "type": "boolean"
+        },
+        "replaced_by": {
+          "default": [],
+          "description": "Successors of a deprecated extension.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/RawStatus"
+        },
+        "system_packages": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "default": {},
+          "description": "Native packages needed: `<os>.<distribution or package manager> = [..]`.",
+          "type": "object"
+        },
+        "tags": {
+          "default": [],
+          "description": "Free tags for search and filtering.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "description": "Pin to this version.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "why": {
+          "description": "Why we use it, or why it is deprecated.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "category"
+      ],
+      "type": "object"
+    },
+    "RawStatus": {
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "Normal, wanted extension (default).",
+          "type": "string"
+        },
+        {
+          "const": "deprecated",
+          "description": "Should be removed; see `replaced_by`.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Root of a catalog file.",
+  "properties": {
+    "bundles": {
+      "additionalProperties": {
+        "$ref": "#/$defs/RawBundle"
+      },
+      "description": "Bundles of extensions, keyed by a short identifier.",
+      "type": "object"
+    },
+    "categories": {
+      "additionalProperties": {
+        "$ref": "#/$defs/RawCategory"
+      },
+      "description": "Categories used to group extensions, keyed by a short identifier.",
+      "type": "object"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/RawExtension"
+      },
+      "description": "Known extensions, keyed by their lower-case id `publisher.name`.",
+      "type": "object"
+    }
+  },
+  "title": "codium-setup catalog",
+  "type": "object"
+}

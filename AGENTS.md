@@ -11,18 +11,27 @@ successors, and install curated **bundles** (Markdown, C++, CMake, …).
 Knowledge about extensions lives in a hand-maintained **catalog** file
 read by the tool.
 
-It replaces the Bash script [`obsolete/codium-setup`](obsolete/codium-setup),
-which will be deleted once its content has been migrated into the catalog.
+It replaces the Bash script `codium-setup` (formerly in `obsolete/`, see
+[docs/migration.md](docs/migration.md) and the git history).
 
-## Current phase: PLANNING (complete, awaiting "go")
+## Current phase: IMPLEMENTATION
 
-- **Do not write implementation code** (no `Cargo.toml`, no `src/`) until the
-  user has given an explicit "go" for implementation.
-- During planning, work happens in `docs/`: refine requirements, record
-  decisions, resolve open questions.
-- When a decision is made, update the matching ADR in `docs/decisions/`
-  (status `Proposed` → `Accepted`) and remove the item from
-  `docs/open-questions.md`.
+- Implementation was approved on 2026-12-03; progress is tracked in
+  [docs/roadmap.md](docs/roadmap.md) (mark milestones done there).
+- Commit autonomously after each coherent, green step
+  (`cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`),
+  always with `git commit -s`.
+- New design decisions get an ADR in `docs/decisions/`; open points go
+  into `docs/open-questions.md` with a proposal.
+
+## Repository layout
+
+| Path | Content |
+|---|---|
+| `src/` | library (all logic) and thin binary `main.rs`; module overview in [docs/architecture.md](docs/architecture.md) |
+| `catalog/catalog.toml` | default catalog, embedded into the binary |
+| `catalog/catalog.schema.json` | generated JSON Schema; refresh with `UPDATE_SCHEMA=1 cargo test` |
+| `docs/` | design documentation (see below) |
 
 ## Documentation map
 
@@ -51,10 +60,10 @@ document linked here), so that everything is reachable from `AGENTS.md`.
 - ADRs: one file per decision, `docs/decisions/NNNN-short-title.md`, using
   the template in [docs/decisions/README.md](docs/decisions/README.md).
   Never rewrite an accepted ADR's decision; supersede it with a new one.
-- Code conventions (apply once implementation starts):
+- Code conventions:
   - Rust stable, edition 2024, `cargo fmt` and `cargo clippy -- -D warnings`
     clean, `cargo test` passing before a change is considered done.
-  - No `unwrap()`/`expect()` outside tests and provably infallible cases;
+  - No `unwrap()`/`expect()` outside tests (enforced by clippy lints);
     use `anyhow` in the binary layer and `thiserror` in library modules.
   - Every call to the `codium` executable goes through one backend module
     (see [docs/architecture.md](docs/architecture.md)) so it can be mocked

@@ -1,0 +1,104 @@
+# codium-setup
+
+Manage [VSCodium](https://vscodium.com/) extensions with a curated catalog:
+list what is installed, install / remove / update extensions, replace
+deprecated extensions by their successors, and install **bundles** such as
+*Markdown*, *C / C++*, *CMake* or *Yocto* in one step.
+
+## Installation
+
+```sh
+cargo install --path .
+```
+
+This puts `codium-setup` into `~/.cargo/bin`. VSCodium's `codium` command
+must be on the `PATH` (or configured, see below).
+
+## Usage
+
+```sh
+codium-setup                      # interactive terminal UI
+codium-setup list                 # installed extensions and their catalog state
+codium-setup list --available     # catalog extensions that are not installed
+codium-setup show <id>            # details, reasons, needed system packages
+codium-setup bundle list
+codium-setup bundle show cpp
+codium-setup bundle apply markdown cpp yocto git [--with-optional | --with <id>,...]
+codium-setup install <id>...
+codium-setup remove <id>...
+codium-setup replace              # replace all installed deprecated extensions
+codium-setup update [<id>...]     # default: update all
+codium-setup catalog check|path|default|export|schema
+codium-setup config show
+```
+
+Every changing command first prints its plan. Use `-n/--dry-run` to stop
+there and `-y/--yes` to skip the confirmation. Exit codes: `0` success,
+`1` error, `2` usage error, `3` some actions failed.
+
+## Catalog
+
+The catalog describes known extensions (category, reason, deprecation and
+replacement, native packages) and bundles. The default catalog
+[`catalog/catalog.toml`](catalog/catalog.toml) is built into the binary.
+The format is documented in [docs/catalog-format.md](docs/catalog-format.md).
+
+To use an own catalog, start from the default one:
+
+```sh
+mkdir -p ~/.config/codium-setup
+codium-setup catalog default > ~/.config/codium-setup/catalog.toml
+```
+
+The first match wins: `--catalog <path>`, `catalog = "…"` in
+`config.toml`, `$XDG_CONFIG_HOME/codium-setup/catalog.toml`, the built-in
+catalog.
+
+## Configuration
+
+Optional file `$XDG_CONFIG_HOME/codium-setup/config.toml` (usually
+`~/.config/codium-setup/config.toml`); command-line options take
+precedence:
+
+```toml
+catalog        = "~/dotfiles/codium/catalog.toml"
+offline        = false
+codium         = ["flatpak", "run", "com.vscodium.codium"]   # or "codium"
+extensions_dir = "~/.vscode-oss/extensions"
+color          = "auto"                                     # auto | always | never
+gallery_url    = "https://open-vsx.org"
+```
+
+`codium-setup config show` prints the effective values and their origin.
+
+## Corporate proxy / TLS inspection (e.g. Zscaler)
+
+VSCodium's Node/Electron stack may ignore the system CA store when
+downloading extensions. Point it to the system bundle, e.g. on Fedora:
+
+```sh
+export NODE_EXTRA_CA_CERTS=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+```
+
+`codium-setup` prints this hint when an installation fails with a
+certificate error.
+
+## Development
+
+See [AGENTS.md](AGENTS.md) and [docs/](docs/). Before committing:
+`cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test`.
+Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in the work by you, as defined in the Apache-2.0
+license, shall be dual licensed as above, without any additional terms or
+conditions.

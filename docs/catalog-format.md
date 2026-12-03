@@ -71,7 +71,7 @@ why         = "Replaced by the official LLVM clangd extension."
 | `why` | string | no | Why we use it / why it is deprecated. |
 | `notes` | string | no | Free-form hints (setup, configuration). |
 | `status` | enum | no | `active` (default) or `deprecated`. |
-| `replaced_by` | array of ids | no | Successors; only allowed with `deprecated`. Empty + `deprecated` = "just remove". |
+| `replaced_by` | array of ids | no | Successors; only allowed with `deprecated`, and each successor must be `active`. Empty + `deprecated` = "just remove". |
 | `conflicts_with` | array of ids | no | Should not be installed together (shown as warning). |
 | `system_packages` | table, see below | no | Native packages the extension needs. |
 | `pre_release` | bool | no | Install the pre-release channel. |
@@ -141,7 +141,7 @@ removes     = [
 | `name` | string | yes | Display name. |
 | `description` | string | no | Shown in the bundle list. |
 | `extensions` | array of ids | no | Mandatory: installed when the bundle is applied. |
-| `optional` | array of ids | no | Offered unchecked in the TUI; installed with CLI `--with-optional` or `--with <id>`. |
+| `optional` | array of ids | no | Offered unchecked in the TUI; installed with CLI `--with-optional` or `--with <id>[,<id>…]`. |
 | `includes` | array of bundle keys | no | Bundles applied together with this one (transitively). |
 | `removes` | array of ids | no | Uninstalled when the bundle is applied. |
 
@@ -155,15 +155,17 @@ extension whose `replaced_by` intersects the extensions being installed.
 
 ## Validation rules (`codium-setup catalog check`)
 
-Run automatically on every start; errors abort, warnings are shown.
+Run automatically whenever the catalog is loaded; errors abort, warnings
+are shown with `-v` and by `catalog check`.
 
 Errors:
 
 - Every id referenced in `replaced_by`, `conflicts_with`, bundle
   `extensions` / `optional` / `removes` has its own `[extensions]` entry.
 - Every `category` and `includes` key exists.
-- No cycles in `includes` and in `replaced_by` chains.
-- `replaced_by` only on `deprecated` entries.
+- No cycles in `includes`.
+- `replaced_by` only on `deprecated` entries; every successor is `active`
+  (so replacement chains and cycles cannot occur).
 - An id must not appear in both `extensions` and `optional` of the *same*
   bundle, nor in `removes` and `extensions`/`optional` of the same bundle.
 - A bundle must not install (`extensions`/`optional`) a `deprecated`

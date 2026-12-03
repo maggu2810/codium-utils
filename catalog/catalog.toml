@@ -1,0 +1,354 @@
+#:schema ./catalog.schema.json
+#
+# Default extension catalog of codium-setup.
+#
+# Format: docs/catalog-format.md. Validate with `codium-setup catalog check`
+# (also covered by `cargo test`).
+#
+# Corporate CA / Zscaler: VSCodium's Node/Electron stack may not use the
+# system CA store when downloading extensions. On Fedora add to ~/.bashrc:
+#   export NODE_EXTRA_CA_CERTS=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+
+# =============================================================================
+# Categories
+# =============================================================================
+
+[categories.markdown]
+name = "Markdown"
+
+[categories.docs]
+name = "Documentation (Doxygen)"
+
+[categories.cpp]
+name = "C / C++"
+
+[categories.cmake]
+name = "CMake"
+
+[categories.debug]
+name = "Debugging"
+
+[categories.asm]
+name = "Assembly"
+
+[categories.yocto]
+name = "Yocto / BitBake"
+
+[categories.shell]
+name = "Shell"
+
+[categories.git]
+name = "Git"
+
+# =============================================================================
+# Bundles
+# =============================================================================
+
+[bundles.markdown]
+name = "Markdown & documentation"
+description = "Preview (Mermaid, PlantUML, math), linting, spell checking, editing helpers."
+extensions = [
+  "shd101wyy.markdown-preview-enhanced",
+  "jebbs.plantuml",
+  "davidanson.vscode-markdownlint",
+  "streetsidesoftware.code-spell-checker",
+  "yzhang.markdown-all-in-one",
+]
+
+[bundles.cmake]
+name = "CMake"
+description = "CMake workflow, language support and formatting."
+extensions = [
+  "ms-vscode.cmake-tools",
+  "twxs.cmake",
+  "cheshirekow.cmake-format",
+]
+removes = [
+  "kylinideteam.kylin-cmake-tools",
+]
+
+[bundles.cpp]
+name = "C / C++"
+description = "clangd-based C/C++ development with CMake; LLDB/GDB debugging optional."
+includes = ["cmake"]
+extensions = [
+  "llvm-vs-code-extensions.vscode-clangd",
+  "jeff-hykin.better-cpp-syntax",
+  "bbenoist.doxygen",
+]
+optional = [
+  "cschlosser.doxdocgen",
+  "vadimcn.vscode-lldb",
+  "webfreak.code-debug",
+]
+removes = [
+  "kylinideteam.kylin-cpp-pack",
+  "kylinideteam.kylin-clangd",
+  "kylinideteam.cppdebug",
+  "franneck94.vscode-c-cpp-dev-extension-pack",
+  "franneck94.c-cpp-runner",
+  "franneck94.vscode-c-cpp-config",
+]
+
+[bundles.shell]
+name = "Shell"
+description = "Static analysis for shell scripts."
+extensions = [
+  "timonwong.shellcheck",
+]
+
+[bundles.yocto]
+name = "Yocto / embedded Linux"
+description = "BitBake support and GDB remote debugging for embedded targets."
+includes = ["shell"]
+extensions = [
+  "yoctoproject.yocto-bitbake",
+  "webfreak.code-debug",
+]
+
+[bundles.git]
+name = "Git"
+description = "History, blame and repository insights."
+extensions = [
+  "eamodio.gitlens",
+]
+
+[bundles.asm]
+name = "Assembly"
+description = "x86 / x86-64 assembly language support."
+extensions = [
+  "13xforever.language-x86-64-assembly",
+]
+
+# =============================================================================
+# Markdown and documentation
+# =============================================================================
+
+[extensions."shd101wyy.markdown-preview-enhanced"]
+name = "Markdown Preview Enhanced"
+category = "markdown"
+why = """
+Advanced live Markdown preview with Mermaid, PlantUML blocks, mathematics,
+exports, themes, and additional rendering features."""
+
+[extensions."jebbs.plantuml"]
+name = "PlantUML"
+category = "markdown"
+why = "Preview and render standalone .puml / .plantuml diagram files."
+notes = "Local and private rendering needs Java and Graphviz."
+[extensions."jebbs.plantuml".system_packages]
+linux.fedora = ["java-25-openjdk-headless", "graphviz"]
+linux.debian = ["default-jre-headless", "graphviz"]
+linux.arch = ["jre-openjdk-headless", "graphviz"]
+macos.brew = ["openjdk", "graphviz"]
+
+[extensions."davidanson.vscode-markdownlint"]
+name = "markdownlint"
+category = "markdown"
+why = "Checks Markdown quality, style, heading structure, and consistency."
+
+[extensions."streetsidesoftware.code-spell-checker"]
+name = "Code Spell Checker"
+category = "markdown"
+why = "Offline spell checking for Markdown, source comments, and documentation."
+
+[extensions."yzhang.markdown-all-in-one"]
+name = "Markdown All in One"
+category = "markdown"
+why = """
+Markdown shortcuts, table-of-contents generation, list editing, formatting
+helpers, and other Markdown productivity features."""
+
+[extensions."bbenoist.doxygen"]
+name = "Doxygen"
+category = "docs"
+why = "Syntax highlighting and language support for Doxygen comments."
+
+[extensions."cschlosser.doxdocgen"]
+name = "Doxygen Documentation Generator"
+category = "docs"
+why = "Generates Doxygen-compatible documentation blocks for C/C++ code."
+
+# =============================================================================
+# C / C++
+# =============================================================================
+
+[extensions."llvm-vs-code-extensions.vscode-clangd"]
+name = "clangd"
+category = "cpp"
+tags = ["lsp"]
+why = """
+Primary C/C++ language server: completion, diagnostics, navigation,
+references, rename, clang-tidy integration, and formatting. Suitable for
+native and cross-compiled Yocto code. It is intentionally the only C/C++
+language-server integration."""
+notes = """
+clangd needs compile_commands.json. For CMake projects configure with
+-DCMAKE_EXPORT_COMPILE_COMMANDS=ON or set
+"cmake.exportCompileCommandsFile": true for CMake Tools."""
+[extensions."llvm-vs-code-extensions.vscode-clangd".system_packages]
+linux.fedora = ["clang-tools-extra"]
+linux.debian = ["clangd"]
+linux.arch = ["clang"]
+macos.brew = ["llvm"]
+
+[extensions."jeff-hykin.better-cpp-syntax"]
+name = "Better C++ Syntax"
+category = "cpp"
+why = "Improved syntax highlighting for C and C++ source files."
+
+[extensions."kylinideteam.kylin-cpp-pack"]
+name = "Kylin C++ Extension Pack"
+category = "cpp"
+status = "deprecated"
+why = "Meta package with overlapping language-server, CMake and debugger integrations."
+
+[extensions."kylinideteam.kylin-clangd"]
+name = "Kylin clangd"
+category = "cpp"
+status = "deprecated"
+replaced_by = ["llvm-vs-code-extensions.vscode-clangd"]
+why = "Replaced by the official LLVM clangd extension."
+
+[extensions."franneck94.vscode-c-cpp-dev-extension-pack"]
+name = "C/C++ Development Extension Pack (Franneck)"
+category = "cpp"
+status = "deprecated"
+why = "Meta package with overlapping C/C++ tooling."
+
+[extensions."franneck94.c-cpp-runner"]
+name = "C/C++ Runner"
+category = "cpp"
+status = "deprecated"
+replaced_by = ["ms-vscode.cmake-tools"]
+why = """
+Intended for simplistic local compile-and-run workflows. CMake Tools,
+tasks.json, and the normal debugger workflow fit structured projects better."""
+
+[extensions."franneck94.vscode-c-cpp-config"]
+name = "C/C++ Config"
+category = "cpp"
+status = "deprecated"
+replaced_by = ["llvm-vs-code-extensions.vscode-clangd"]
+why = """
+Replaced by clangd with compile_commands.json, .clangd configuration,
+CMake Tools, Yocto SDK settings, and workspace settings."""
+
+# =============================================================================
+# CMake
+# =============================================================================
+
+[extensions."ms-vscode.cmake-tools"]
+name = "CMake Tools"
+category = "cmake"
+why = """
+Configuration, compiler/toolchain selection, presets, build targets, CTest,
+launching, and debug integration for CMake projects. Useful for local,
+SDK-based and devtool projects; not needed for plain BitBake recipe builds."""
+[extensions."ms-vscode.cmake-tools".system_packages]
+linux.fedora = ["cmake"]
+linux.debian = ["cmake"]
+linux.arch = ["cmake"]
+macos.brew = ["cmake"]
+
+[extensions."twxs.cmake"]
+name = "CMake"
+category = "cmake"
+why = "Syntax highlighting, snippets, and language support for CMakeLists.txt and *.cmake files."
+
+[extensions."cheshirekow.cmake-format"]
+name = "cmake-format"
+category = "cmake"
+why = "Formatting support for CMakeLists.txt and other CMake files."
+notes = """
+Needs the cmake-format tool (Python package `cmakelang`), e.g.
+`pipx install cmakelang` where the distribution has no package."""
+[extensions."cheshirekow.cmake-format".system_packages]
+linux.debian = ["cmake-format"]
+
+[extensions."kylinideteam.kylin-cmake-tools"]
+name = "Kylin CMake Tools"
+category = "cmake"
+status = "deprecated"
+replaced_by = ["ms-vscode.cmake-tools"]
+why = "Replaced by the standard CMake Tools extension maintained by ms-vscode."
+
+# =============================================================================
+# Debugging
+# =============================================================================
+
+[extensions."vadimcn.vscode-lldb"]
+name = "CodeLLDB"
+category = "debug"
+why = """
+LLDB debugger integration for native/local C/C++ debugging. Does not replace
+GDB; useful for local projects where LLDB fits."""
+
+[extensions."webfreak.code-debug"]
+name = "Native Debug"
+category = "debug"
+why = """
+GDB and LLDB debugging including remote debugging, e.g. against gdbserver on
+Yocto / embedded targets with the SDK cross-GDB or gdb-multiarch on the PC."""
+notes = """
+Target side: gdbserver in the image and debug symbols, e.g.
+EXTRA_IMAGE_FEATURES += "tools-debug dbg-pkgs"."""
+[extensions."webfreak.code-debug".system_packages]
+linux.fedora = ["gdb"]
+linux.debian = ["gdb", "gdb-multiarch"]
+linux.arch = ["gdb"]
+
+[extensions."kylinideteam.cppdebug"]
+name = "Kylin C/C++ Debug"
+category = "debug"
+status = "deprecated"
+replaced_by = ["webfreak.code-debug"]
+why = "Replaced by Native Debug for a GDB-oriented embedded / Yocto workflow."
+
+# =============================================================================
+# Assembly
+# =============================================================================
+
+[extensions."13xforever.language-x86-64-assembly"]
+name = "x86 and x86_64 Assembly"
+category = "asm"
+why = "Syntax highlighting and language support for x86/x86-64 assembly code."
+
+# =============================================================================
+# Yocto / BitBake
+# =============================================================================
+
+[extensions."yoctoproject.yocto-bitbake"]
+name = "Yocto Project BitBake"
+category = "yocto"
+why = """
+Official Yocto/BitBake support for .bb, .bbappend, .bbclass, .inc and .conf
+files: recipe navigation, BitBake tasks and terminals, build configuration,
+and devtool integration."""
+
+# =============================================================================
+# Shell
+# =============================================================================
+
+[extensions."timonwong.shellcheck"]
+name = "ShellCheck"
+category = "shell"
+why = """
+Static analysis for shell scripts and shell fragments in BitBake recipes,
+classes, configuration scripts, and development tooling."""
+[extensions."timonwong.shellcheck".system_packages]
+linux.fedora = ["ShellCheck"]
+linux.debian = ["shellcheck"]
+linux.arch = ["shellcheck"]
+macos.brew = ["shellcheck"]
+
+# =============================================================================
+# Git
+# =============================================================================
+
+[extensions."eamodio.gitlens"]
+name = "GitLens"
+category = "git"
+why = """
+Enhanced Git support: file history, blame annotations, change navigation,
+commit information, and repository insights."""

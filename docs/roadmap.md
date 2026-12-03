@@ -1,13 +1,13 @@
 # Roadmap
 
-Status: **agreed** (2026-12-03). Implementation starts only after explicit approval.
+Status: **agreed** (2026-12-03). Implementation approved 2026-12-03.
 
-## M0 — Planning (done 2026-12-03, waiting for implementation go)
+## M0 — Planning (done 2026-12-03)
 
 - Requirements, architecture, catalog schema, UI concept documented.
 - All [open questions](open-questions.md) answered, ADRs accepted.
 
-## M1 — Core + CLI (no TUI yet)
+## M1 — Core + CLI (done 2026-12-03)
 
 - Cargo project (`codium-setup`), licence files, `README.md` with
   contribution clause ([ADR 0008](decisions/0008-license.md)),

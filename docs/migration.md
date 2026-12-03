@@ -1,9 +1,16 @@
 # Migration from `obsolete/codium-setup`
 
-The Bash script [`obsolete/codium-setup`](../obsolete/codium-setup) (moved
+The Bash script `obsolete/codium-setup` (moved
 here from `~/.local/bin/`) is the source for the initial default catalog
-`catalog/catalog.toml`. It is deleted once milestone M1
-([roadmap.md](roadmap.md)) is done.
+`catalog/catalog.toml`. The migration is done (M1); the script has been
+deleted and remains available in the git history.
+
+## Corrections made during migration
+
+- `java-17-openjdk-headless` and `cmake-format` no longer exist in the
+  Fedora 45 repositories: PlantUML uses `java-25-openjdk-headless`;
+  cmake-format has only a Debian package entry, with a `pipx install
+  cmakelang` note.
 
 ## Extensions installed by the script
 

@@ -31,20 +31,21 @@ Status: **agreed** (2026-12-03).
                  +-------------------------+
 ```
 
-One crate, one binary to start with; modules are separated so that a
-library crate can be split out later if needed.
+One package with a library target (`src/lib.rs`, all logic) and a thin
+binary (`src/main.rs`); the library could become its own crate later.
 
 ## Modules
 
 | Module | Responsibility |
 |---|---|
-| `catalog` | Two layers: `catalog::toml` (serde structs mirroring the file, `deny_unknown_fields`) and the domain model `catalog::model` (`Catalog`, `Extension`, `Bundle`, resolved references). `catalog::validate` converts raw → model and reports errors/warnings (F13). Only `catalog::toml` knows the file format, so another format needs only a new reader. |
+| `catalog` | Two layers: `catalog::raw` (serde structs mirroring the file, `deny_unknown_fields`, JSON Schema) and the domain model `catalog::model` (`Catalog`, `Extension`, `Bundle`, bundle resolution). `catalog::build` converts raw → model and reports errors/warnings (F13). Only `catalog::raw` knows the file format, so another format needs only a new reader. |
 | `backend` | Trait `ExtensionManager` with `list_installed()`, `install(id, version, force)`, `uninstall(id)`, `update_all()`. Implementation `CodiumCli` runs the configured executable; `FakeBackend` for tests. |
 | `marketplace` | Optional Open VSX client: latest version, description, search ([ADR 0005](decisions/0005-open-vsx-metadata.md)). |
-| `core::inventory` | Joins installed list + catalog into rows with a status (F2). |
-| `core::plan` | Builds a `Plan` (ordered list of `Action`s) from user intents: install, remove, replace, apply bundle, update. Resolves bundle includes, removes duplicates and no-ops. |
-| `core::apply` | Executes a plan step by step through the backend, emitting progress events (consumed by TUI and CLI). |
-| `cli` | `clap` subcommands mapping 1:1 to intents ([user-interface.md](user-interface.md)). |
+| `inventory` | Joins installed list + catalog into rows with a status (F2). |
+| `plan` | Builds a `Plan` (ordered list of `Action`s) from user intents: install, remove, replace, apply bundle, update. Resolves bundle includes, removes duplicates and no-ops. |
+| `apply` | Executes a plan step by step through the backend, emitting progress events (consumed by TUI and CLI). |
+| `cli`, `commands` | `clap` definitions and the non-interactive subcommands ([user-interface.md](user-interface.md)). |
+| `style` | Minimal ANSI colouring for CLI output (`--color`, `NO_COLOR`). |
 | `tui` | `ratatui` + `crossterm` application: state, views, key handling. |
 | `config` | Load `config.toml`, merge with CLI options (CLI wins), resolve the catalog source ([ADR 0007](decisions/0007-config-and-catalog-resolution.md)). |
 | `platform` | Detect OS and `/etc/os-release` `ID`/`ID_LIKE` to select `system_packages`. |
