@@ -10,6 +10,7 @@ pub mod commands;
 pub mod config;
 pub mod id;
 pub mod inventory;
+pub mod marketplace;
 pub mod plan;
 pub mod platform;
 pub mod style;

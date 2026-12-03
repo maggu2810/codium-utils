@@ -14,6 +14,7 @@ use crate::cli::{BundleCommand, CatalogCommand, ConfigCommand, ConfirmArgs, List
 use crate::config::{CatalogChoice, Settings};
 use crate::id::ExtensionId;
 use crate::inventory::{self, Inventory, Row, State};
+use crate::marketplace::{self, OpenVsx};
 use crate::plan::{Intent, OptionalSelection, Plan, Planner};
 use crate::platform::{self, Platform};
 use crate::style::Style;
@@ -59,6 +60,23 @@ impl Context {
         )
     }
 
+    /// Open VSX client, or `None` when offline.
+    pub fn market(&self) -> Option<OpenVsx> {
+        (!self.settings.offline.value).then(|| {
+            OpenVsx::new(
+                &self.settings.gallery_url.value,
+                marketplace::default_cache_path(),
+            )
+        })
+    }
+
+    fn require_market(&self, what: &str) -> Result<OpenVsx> {
+        match self.market() {
+            Some(m) => Ok(m),
+            None => bail!("{what} needs network access, but offline mode is enabled"),
+        }
+    }
+
     pub fn inventory(&self, backend: &dyn ExtensionManager) -> Result<Inventory> {
         Ok(Inventory::new(
             backend
@@ -89,6 +107,9 @@ struct JsonRow<'a> {
 }
 
 pub fn list(ctx: &Context, args: &ListArgs) -> Result<ExitCode> {
+    if args.outdated {
+        return list_outdated(ctx, args.json);
+    }
     let catalog = ctx.catalog()?;
     let backend = ctx.backend();
     let inv = ctx.inventory(&backend)?;
@@ -164,6 +185,121 @@ pub fn list(ctx: &Context, args: &ListArgs) -> Result<ExitCode> {
                 ctx.style
                     .yellow("Run `codium-setup replace` to replace deprecated extensions.")
             );
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+#[derive(Serialize)]
+struct JsonOutdated<'a> {
+    id: &'a ExtensionId,
+    installed: &'a str,
+    latest: &'a str,
+}
+
+fn list_outdated(ctx: &Context, json: bool) -> Result<ExitCode> {
+    let market = ctx.require_market("--outdated")?;
+    let backend = ctx.backend();
+    let inv = ctx.inventory(&backend)?;
+    let ids: Vec<ExtensionId> = inv.iter().map(|(id, _)| id.clone()).collect();
+    let infos = market.info_many(&ids);
+    let mut outdated = Vec::new();
+    for (id, result) in &infos {
+        match result {
+            Ok(Some(info)) => {
+                let installed = inv.version(id).unwrap_or_default();
+                if marketplace::is_newer(&info.version, installed) {
+                    outdated.push((id, installed, info.version.as_str()));
+                }
+            }
+            Ok(None) => {
+                if ctx.verbose {
+                    eprintln!("{}", ctx.style.dim(&format!("{id}: not found on Open VSX")));
+                }
+            }
+            Err(e) => eprintln!("{} {e}", ctx.style.yellow("warning:")),
+        }
+    }
+    if json {
+        let rows: Vec<JsonOutdated<'_>> = outdated
+            .iter()
+            .map(|(id, installed, latest)| JsonOutdated {
+                id,
+                installed,
+                latest,
+            })
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&rows)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    if outdated.is_empty() {
+        println!("All {} installed extensions are up to date.", inv.len());
+        return Ok(ExitCode::SUCCESS);
+    }
+    let w = outdated
+        .iter()
+        .map(|(id, ..)| id.as_str().len())
+        .max()
+        .unwrap_or(2);
+    println!(
+        "{}",
+        ctx.style
+            .bold(&format!("   {:<w$}  INSTALLED → LATEST", "ID"))
+    );
+    for (id, installed, latest) in &outdated {
+        println!(
+            "{}  {:<w$}  {installed} → {}",
+            ctx.style.cyan("↑"),
+            id.as_str(),
+            ctx.style.green(latest)
+        );
+    }
+    println!("\nRun `codium-setup update` to update all.");
+    Ok(ExitCode::SUCCESS)
+}
+
+pub fn search(ctx: &Context, query: &str, limit: usize) -> Result<ExitCode> {
+    let market = ctx.require_market("search")?;
+    let catalog = ctx.catalog()?;
+    let backend = ctx.backend();
+    let inv = ctx.inventory(&backend)?;
+    let results = market.search(query, limit)?;
+    if results.is_empty() {
+        println!("No results for `{query}`.");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let s = &ctx.style;
+    for info in &results {
+        let Some(id) = info.extension_id() else {
+            continue;
+        };
+        let marker = if inv.is_installed(&id) {
+            s.green("✓")
+        } else {
+            " ".into()
+        };
+        let mut tags = Vec::new();
+        match catalog.extension(&id) {
+            Some(e) if e.is_deprecated() => tags.push(s.yellow("deprecated in catalog")),
+            Some(_) => tags.push(s.cyan("in catalog")),
+            None => {}
+        }
+        if info.deprecated {
+            tags.push(s.yellow("deprecated on Open VSX"));
+        }
+        println!(
+            "{marker} {}  {}  {}",
+            s.bold(id.as_str()),
+            s.dim(&info.version),
+            tags.join(", ")
+        );
+        let text = match (&info.display_name, &info.description) {
+            (Some(n), Some(d)) => format!("{n} — {d}"),
+            (Some(t), None) | (None, Some(t)) => t.clone(),
+            (None, None) => String::new(),
+        };
+        if !text.is_empty() {
+            println!("    {text}");
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -291,6 +427,29 @@ pub fn show(ctx: &Context, id: &str) -> Result<ExitCode> {
             }
             print_system_packages(ctx, &[e]);
         }
+    }
+    if let Some(market) = ctx.market() {
+        match market.info(&id) {
+            Ok(Some(info)) => {
+                let installed = inv.version(&id);
+                let mut v = info.version.clone();
+                if installed.is_some_and(|i| marketplace::is_newer(&info.version, i)) {
+                    v.push_str(&format!("  {}", s.cyan("(update available)")));
+                }
+                field("Latest", &v);
+                if info.deprecated {
+                    field("Open VSX", &s.yellow("marked as deprecated"));
+                }
+                if entry.and_then(|e| e.description.as_ref()).is_none()
+                    && let Some(d) = &info.description
+                {
+                    block("Description (Open VSX)", d);
+                }
+            }
+            Ok(None) => field("Latest", &s.dim("not found on Open VSX")),
+            Err(e) => field("Latest", &s.dim(&format!("unavailable: {e}"))),
+        }
+        market.save_cache();
     }
     field(
         "Open VSX",

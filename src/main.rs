@@ -24,6 +24,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         None | Some(Command::Tui) => codium_setup::tui::run(&ctx),
         Some(Command::List(args)) => commands::list(&ctx, args),
         Some(Command::Show { id }) => commands::show(&ctx, id),
+        Some(Command::Search { query, limit }) => commands::search(&ctx, &query.join(" "), *limit),
         Some(Command::Install { ids, confirm }) => commands::install(&ctx, ids, *confirm),
         Some(Command::Remove { ids, confirm }) => commands::remove(&ctx, ids, *confirm),
         Some(Command::Replace { ids, confirm }) => commands::replace(&ctx, ids, *confirm),

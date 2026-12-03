@@ -93,6 +93,14 @@ pub enum Command {
         /// Extension id (publisher.name)
         id: String,
     },
+    /// Search Open VSX (network)
+    Search {
+        #[arg(required = true, value_name = "TERM")]
+        query: Vec<String>,
+        /// Maximum number of results
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
     /// Install extensions (catalog or arbitrary ids)
     Install {
         #[arg(required = true, value_name = "ID")]
@@ -143,6 +151,9 @@ pub struct ListArgs {
     /// Catalog extensions that are not installed
     #[arg(long, group = "selection")]
     pub available: bool,
+    /// Installed extensions with a newer version on Open VSX (network)
+    #[arg(long, group = "selection")]
+    pub outdated: bool,
     /// Only extensions of this category
     #[arg(long, value_name = "KEY")]
     pub category: Option<String>,
