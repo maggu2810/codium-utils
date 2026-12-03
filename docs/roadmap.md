@@ -31,16 +31,17 @@ reproduces what the old script did.
 - Marking, plan dialog, apply with progress on worker thread.
 - Snapshot tests of rendered views.
 
-## M3 — Online information
+## M3 — Online information (done 2026-12-03)
 
 - Open VSX client with cache, `--offline`.
 - Outdated marker, `list --outdated`, descriptions for unknown extensions.
 - Search Open VSX and install from the TUI.
 
-## M4 — Catalog tooling
+## M4 — Catalog tooling (done 2026-12-03)
 
 - `catalog export` (installed extensions → TOML snippet).
-- JSON Schema for editor support.
+- JSON Schema for editor support (`catalog/catalog.schema.json`, kept up
+  to date by a test; `catalog schema` prints it).
 
 ## Later / ideas
 

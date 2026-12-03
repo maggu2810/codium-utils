@@ -6,7 +6,7 @@ use ratatui::style::{Modifier, Style, Stylize};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, Wrap};
 
-use super::app::{App, Item, LogKind, Mode, View};
+use super::app::{App, Item, LogKind, MarketState, Mode, View};
 use crate::catalog::Membership;
 use crate::id::ExtensionId;
 use crate::inventory::State;
@@ -48,6 +48,7 @@ pub fn render(frame: &mut Frame<'_>, app: &mut App) {
         Mode::ConfirmQuit => render_confirm_quit(frame, app),
         Mode::Plan { .. } => render_plan(frame, app),
         Mode::Applying(_) => render_applying(frame, app),
+        Mode::Search(_) => render_search(frame, app),
         Mode::Normal | Mode::Filter => {}
     }
 }
@@ -69,6 +70,15 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &App) {
     if let Some(label) = &app.catalog_label {
         right.push(Span::from(format!("catalog: {label}  ")).dim());
     }
+    right.push(match &app.market_state {
+        MarketState::Offline => Span::from("offline  ").dim(),
+        MarketState::Loading => Span::from("Open VSX: loading…  ").dim(),
+        MarketState::Ready => match app.outdated() {
+            0 => Span::from("up to date  ").dim(),
+            n => Span::from(format!("{n} update(s)  ")).cyan(),
+        },
+        MarketState::Failed(_) => Span::from("Open VSX: error  ").red(),
+    });
     let pending = app.pending();
     right.push(if pending > 0 {
         Span::from(format!("{pending} pending ")).yellow().bold()
@@ -126,7 +136,7 @@ fn render_items(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
         [
             Constraint::Length(2),
             Constraint::Min(10),
-            Constraint::Length(10),
+            Constraint::Length(version_width(&items)),
         ],
     )
     .header(Row::new(["", "Extension", "Version"]).bold())
@@ -135,9 +145,29 @@ fn render_items(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
     frame.render_stateful_widget(table, area, &mut app.tables[app.view.index()]);
 }
 
+fn version_text(item: &Item) -> String {
+    let v = item.version.clone().unwrap_or_default();
+    match &item.latest {
+        Some(l) => format!("{v}→{l}"),
+        None => v,
+    }
+}
+
+fn version_width(items: &[Item]) -> u16 {
+    let w = items
+        .iter()
+        .map(|i| version_text(i).chars().count())
+        .max()
+        .unwrap_or(0);
+    u16::try_from(w.clamp(7, 20)).unwrap_or(20)
+}
+
 fn item_row(item: &Item) -> Row<'static> {
     let (marker, style) = match item.mark {
         Some(m) => (m.marker().to_owned(), Style::new().magenta().bold()),
+        None if item.latest.is_some() && item.state != State::Deprecated => {
+            ("↑".to_owned(), Style::new().cyan())
+        }
         None => (item.state.marker().to_owned(), state_style(item.state)),
     };
     let mut name = item.id.to_string();
@@ -151,7 +181,11 @@ fn item_row(item: &Item) -> Row<'static> {
         } else {
             Style::new()
         }),
-        Cell::from(item.version.clone().unwrap_or_default()).dim(),
+        if item.latest.is_some() {
+            Cell::from(version_text(item)).cyan()
+        } else {
+            Cell::from(version_text(item)).dim()
+        },
     ])
 }
 
@@ -190,8 +224,23 @@ fn render_extension_detail(frame: &mut Frame<'_>, area: Rect, app: &App, id: Opt
                 .map_or("no".to_owned(), |v| format!("yes, {v}")),
         ),
     ]));
+    let info = app.market.get(id);
+    if let Some(latest) = app.latest_if_newer(id) {
+        lines.push(Line::from(vec![
+            label("Latest"),
+            Span::from(format!("{latest} (update available)")).cyan(),
+        ]));
+    }
+    if info.is_some_and(|i| i.deprecated) {
+        lines.push(Line::from("Marked as deprecated on Open VSX").yellow());
+    }
     match entry {
-        None => lines.push(Line::from("Not in catalog").cyan()),
+        None => {
+            lines.push(Line::from("Not in catalog").cyan());
+            if let Some(d) = info.and_then(|i| i.description.as_deref()) {
+                paragraph_lines(&mut lines, "Description (Open VSX)", d);
+            }
+        }
         Some(e) => {
             lines.push(Line::from(vec![
                 label("Category"),
@@ -417,11 +466,19 @@ fn render_status(frame: &mut Frame<'_>, area: Rect, app: &App) {
         Line::from(format!(" {s}"))
     } else {
         let dep = app.deprecated_installed();
+        let outdated = app.outdated();
         if dep > 0 {
             Line::from(format!(
                 " ⚠ {dep} deprecated extension(s) installed — press R to replace all"
             ))
             .yellow()
+        } else if outdated > 0 {
+            Line::from(format!(
+                " ↑ {outdated} update(s) available on Open VSX — press U to update all"
+            ))
+            .cyan()
+        } else if let MarketState::Failed(e) = &app.market_state {
+            Line::from(format!(" Open VSX: {e}")).red()
         } else {
             Line::default()
         }
@@ -432,6 +489,15 @@ fn render_status(frame: &mut Frame<'_>, area: Rect, app: &App) {
 fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let keys: &[(&str, &str)] = match (&app.mode, app.view) {
         (Mode::Filter, _) => &[("type", "filter"), ("Enter", "done"), ("Esc", "clear")],
+        (Mode::Search(s), _) if s.editing => {
+            &[("type", "query"), ("Enter", "search"), ("Esc", "close")]
+        }
+        (Mode::Search(_), _) => &[
+            ("i/Space", "mark install"),
+            ("/", "new query"),
+            ("o", "open"),
+            ("Esc", "close"),
+        ],
         (_, View::Bundles) if app.members_focus => &[
             ("Space", "toggle optional"),
             ("←", "bundles"),
@@ -454,6 +520,7 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &App) {
             ("u", "update"),
             ("a", "apply"),
             ("/", "filter"),
+            ("s", "search"),
             ("?", "help"),
             ("q", "quit"),
         ],
@@ -495,12 +562,13 @@ fn render_help(frame: &mut Frame<'_>) {
         ("a or p", "show plan, then apply"),
         ("x", "clear all marks"),
         ("o", "open Open VSX page"),
+        ("s", "search Open VSX, mark results to install"),
         ("q / Esc", "quit"),
     ];
     let inner = popup(
         frame,
         64,
-        u16::try_from(rows.len()).unwrap_or(20) + 4,
+        u16::try_from(rows.len()).unwrap_or(20) + 5,
         "Help",
     );
     let mut lines: Vec<Line<'_>> = rows
@@ -509,6 +577,7 @@ fn render_help(frame: &mut Frame<'_>) {
         .collect();
     lines.push(Line::default());
     lines.push(Line::from("Markers: ✓ installed  ? not in catalog  ⚠ deprecated").dim());
+    lines.push(Line::from("         ↑ update available on Open VSX").dim());
     lines.push(Line::from("         + install  - remove  ⇄ replace  ↻ update").dim());
     frame.render_widget(Paragraph::new(lines), inner);
 }
@@ -623,6 +692,108 @@ fn render_applying(frame: &mut Frame<'_>, app: &App) {
         state.scroll
     };
     frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), inner);
+}
+
+fn render_search(frame: &mut Frame<'_>, app: &mut App) {
+    let area = frame.area();
+    let inner = popup(
+        frame,
+        area.width.saturating_sub(4),
+        area.height.saturating_sub(2),
+        "Search Open VSX",
+    );
+    // Per-result flags, computed before borrowing the search state mutably.
+    let flags: Vec<(bool, bool, bool)> = match &app.mode {
+        Mode::Search(s) => s
+            .results
+            .iter()
+            .map(|info| match info.extension_id() {
+                Some(id) => (
+                    app.inventory.is_installed(&id),
+                    app.marks.contains_key(&id),
+                    app.catalog.extension(&id).is_some(),
+                ),
+                None => (false, false, false),
+            })
+            .collect(),
+        _ => return,
+    };
+    let Mode::Search(s) = &mut app.mode else {
+        return;
+    };
+    let [query, body] = Layout::vertical([Constraint::Length(2), Constraint::Min(1)]).areas(inner);
+    let mut q = vec![Span::from("Query: ").bold(), Span::raw(s.query.clone())];
+    if s.editing {
+        q.push(Span::from("▏").bold());
+    }
+    if s.loading {
+        q.push(Span::from("   searching…").dim());
+    }
+    frame.render_widget(Line::from(q), query);
+
+    if let Some(e) = &s.error {
+        frame.render_widget(
+            Paragraph::new(e.clone()).red().wrap(Wrap { trim: false }),
+            body,
+        );
+        return;
+    }
+    if s.results.is_empty() {
+        let hint = if s.editing || s.loading {
+            ""
+        } else {
+            "No results."
+        };
+        frame.render_widget(Paragraph::new(hint).dim(), body);
+        return;
+    }
+    let rows: Vec<Row<'_>> = s
+        .results
+        .iter()
+        .zip(&flags)
+        .map(|(info, &(installed, marked, in_catalog))| {
+            let marker = if marked {
+                Cell::from("+").magenta().bold()
+            } else if installed {
+                Cell::from("✓").green()
+            } else {
+                Cell::from(" ")
+            };
+            let mut text = info.display_name.clone().unwrap_or_default();
+            if let Some(d) = &info.description {
+                if !text.is_empty() {
+                    text.push_str(" — ");
+                }
+                text.push_str(d);
+            }
+            let mut tags = Vec::new();
+            if in_catalog {
+                tags.push("catalog");
+            }
+            if info.deprecated {
+                tags.push("deprecated");
+            }
+            Row::new([
+                marker,
+                Cell::from(info.id.clone()),
+                Cell::from(info.version.clone()).dim(),
+                Cell::from(tags.join(" ")).yellow(),
+                Cell::from(text),
+            ])
+        })
+        .collect();
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(1),
+            Constraint::Percentage(35),
+            Constraint::Length(9),
+            Constraint::Length(8),
+            Constraint::Fill(1),
+        ],
+    )
+    .row_highlight_style(if s.editing { Style::new() } else { HIGHLIGHT });
+    frame.render_stateful_widget(table, body, &mut s.table);
 }
 
 #[cfg(test)]

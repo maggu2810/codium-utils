@@ -34,7 +34,7 @@ Status markers (also distinguishable without colour):
 | `⚠` | installed, deprecated (`→R` = replacement available) |
 | ` ` | not installed (catalog view) |
 | `+` / `-` / `⇄` / `↻` | pending install / remove / replace / update |
-| `↑` | newer version on Open VSX (if network enabled, M3) |
+| `↑` | newer version on Open VSX (version column shows `old→new`) |
 
 ### Views
 
@@ -50,7 +50,14 @@ Status markers (also distinguishable without colour):
    marks the bundle; `→`/`l` moves the focus into the member list, where
    `Space` selects optional members; `←`/`h`/`Esc` goes back.
 
-The detail pane (right) always shows the selected item.
+The detail pane (right) always shows the selected item, including the
+latest Open VSX version and, for extensions not in the catalog, the Open VSX
+description.
+
+Unless offline, Open VSX information for all installed extensions is
+fetched in the background at start (and for newly installed ones after
+applying); the header shows `loading…`, `N update(s)`, `up to date`,
+`offline`, or an error.
 
 ### Interaction model
 
@@ -71,6 +78,7 @@ Changes are **marked**, not executed immediately (like `aptitude`/`mc`):
 | `a` or `p` | show plan → `Enter`/`y` applies with progress, `Esc` back |
 | `x` | clear all marks |
 | `o` | open marketplace page in browser |
+| `s` | search Open VSX; in the results `i`/`Space` marks install, `/` new query, `Esc` closes |
 | `?` | help |
 | `q` / `Esc` | quit (asks if marks are pending); `Ctrl-C` quits at once |
 
@@ -86,7 +94,9 @@ All mutating commands support `--dry-run` and `--yes`.
 
 ```
 codium-setup                         # start TUI
-codium-setup list [--unknown|--deprecated|--outdated] [--json]
+codium-setup list [--unknown|--deprecated|--available|--outdated]
+                  [--category <key>] [--bundle <key>] [--json]
+codium-setup search <term>... [--limit N]   # Open VSX
 codium-setup show <id>
 codium-setup install <id>...         # catalog or arbitrary ids
 codium-setup remove <id>...

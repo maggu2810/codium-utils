@@ -20,7 +20,9 @@ must be on the `PATH` (or configured, see below).
 codium-setup                      # interactive terminal UI
 codium-setup list                 # installed extensions and their catalog state
 codium-setup list --available     # catalog extensions that are not installed
+codium-setup list --outdated      # newer versions on Open VSX
 codium-setup show <id>            # details, reasons, needed system packages
+codium-setup search <term>        # search Open VSX
 codium-setup bundle list
 codium-setup bundle show cpp
 codium-setup bundle apply markdown cpp yocto git [--with-optional | --with <id>,...]
@@ -31,6 +33,10 @@ codium-setup update [<id>...]     # default: update all
 codium-setup catalog check|path|default|export|schema
 codium-setup config show
 ```
+
+Commands that need Open VSX (`list --outdated`, `search`, version info in
+`show` and the TUI) are disabled by `--offline`; responses are cached for
+six hours in `$XDG_CACHE_HOME/codium-setup/`.
 
 Every changing command first prints its plan. Use `-n/--dry-run` to stop
 there and `-y/--yes` to skip the confirmation. Exit codes: `0` success,

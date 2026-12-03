@@ -7,6 +7,7 @@ use ratatui::widgets::TableState;
 use crate::catalog::{Catalog, Membership, ResolvedBundles};
 use crate::id::ExtensionId;
 use crate::inventory::{self, Inventory, State};
+use crate::marketplace::{self, ExtensionInfo};
 use crate::plan::{Intent, OptionalSelection, Plan, Planner};
 use crate::platform::Platform;
 
@@ -88,6 +89,27 @@ pub enum Mode {
     ConfirmQuit,
     Plan { plan: Plan, scroll: u16 },
     Applying(ApplyState),
+    Search(SearchState),
+}
+
+/// Open VSX search popup.
+#[derive(Debug, Clone, Default)]
+pub struct SearchState {
+    pub query: String,
+    pub editing: bool,
+    pub loading: bool,
+    pub results: Vec<ExtensionInfo>,
+    pub table: TableState,
+    pub error: Option<String>,
+}
+
+/// State of the background Open VSX lookup for installed extensions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MarketState {
+    Offline,
+    Loading,
+    Ready,
+    Failed(String),
 }
 
 /// Side effects requested by key handling, executed by the event loop.
@@ -95,6 +117,9 @@ pub enum Mode {
 pub enum Effect {
     Apply(Plan),
     OpenUrl(String),
+    /// Fetch Open VSX information for these extensions.
+    FetchInfo(Vec<ExtensionId>),
+    Search(String),
 }
 
 /// Messages from the worker thread that applies a plan.
@@ -109,6 +134,11 @@ pub enum WorkerMsg {
     Done {
         inventory: Result<Inventory, String>,
     },
+    MarketInfo {
+        infos: Vec<ExtensionInfo>,
+        errors: Vec<String>,
+    },
+    SearchResults(Result<Vec<ExtensionInfo>, String>),
 }
 
 /// One row of the Installed / Catalog views.
@@ -121,6 +151,8 @@ pub struct Item {
     pub category: String,
     pub mark: Option<Mark>,
     pub replaced_by: Vec<ExtensionId>,
+    /// Newer version on Open VSX, if known.
+    pub latest: Option<String>,
 }
 
 pub struct App {
@@ -143,6 +175,11 @@ pub struct App {
     pub mode: Mode,
     pub status: Option<String>,
     pub should_quit: bool,
+    /// Open VSX metadata of installed extensions.
+    pub market: IndexMap<ExtensionId, ExtensionInfo>,
+    pub market_state: MarketState,
+    /// Effects produced outside key handling (e.g. after applying).
+    pub effects: Vec<Effect>,
 }
 
 impl App {
@@ -170,9 +207,41 @@ impl App {
             mode: Mode::Normal,
             status: None,
             should_quit: false,
+            market: IndexMap::new(),
+            market_state: MarketState::Offline,
+            effects: Vec::new(),
         };
         app.clamp();
         app
+    }
+
+    /// Enables Open VSX lookups and requests info for installed extensions.
+    pub fn go_online(&mut self) {
+        self.market_state = MarketState::Loading;
+        let ids = self.inventory.iter().map(|(id, _)| id.clone()).collect();
+        self.effects.push(Effect::FetchInfo(ids));
+    }
+
+    pub fn online(&self) -> bool {
+        self.market_state != MarketState::Offline
+    }
+
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.effects)
+    }
+
+    /// Newer Open VSX version of an installed extension.
+    pub fn latest_if_newer(&self, id: &ExtensionId) -> Option<&str> {
+        let installed = self.inventory.version(id)?;
+        let info = self.market.get(id)?;
+        marketplace::is_newer(&info.version, installed).then_some(info.version.as_str())
+    }
+
+    pub fn outdated(&self) -> usize {
+        self.inventory
+            .iter()
+            .filter(|(id, _)| self.latest_if_newer(id).is_some())
+            .count()
     }
 
     // -----------------------------------------------------------------
@@ -225,6 +294,7 @@ impl App {
                     self.catalog.category_name(&e.category).to_owned()
                 }),
                 replaced_by: r.entry.map(|e| e.replaced_by.clone()).unwrap_or_default(),
+                latest: self.latest_if_newer(&r.id).map(str::to_owned),
                 mark: self.marks.get(&r.id).copied(),
                 id: r.id,
                 version: r.version,
@@ -371,6 +441,35 @@ impl App {
     // -----------------------------------------------------------------
 
     pub fn on_worker(&mut self, msg: WorkerMsg) {
+        let msg = match msg {
+            WorkerMsg::MarketInfo { infos, errors } => {
+                for info in infos {
+                    if let Some(id) = info.extension_id() {
+                        self.market.insert(id, info);
+                    }
+                }
+                self.market_state = match errors.first() {
+                    Some(e) if self.market.is_empty() => MarketState::Failed(e.clone()),
+                    _ => MarketState::Ready,
+                };
+                return;
+            }
+            WorkerMsg::SearchResults(result) => {
+                if let Mode::Search(s) = &mut self.mode {
+                    s.loading = false;
+                    match result {
+                        Ok(results) => {
+                            s.table.select((!results.is_empty()).then_some(0));
+                            s.results = results;
+                            s.error = None;
+                        }
+                        Err(e) => s.error = Some(e),
+                    }
+                }
+                return;
+            }
+            other => other,
+        };
         let Mode::Applying(state) = &mut self.mode else {
             return;
         };
@@ -391,6 +490,7 @@ impl App {
                     line.detail = error;
                 }
             }
+            WorkerMsg::MarketInfo { .. } | WorkerMsg::SearchResults(_) => {}
             WorkerMsg::Done { inventory } => {
                 state.done = true;
                 let ok = state.log.iter().filter(|l| l.kind == LogKind::Ok).count();
@@ -404,7 +504,17 @@ impl App {
                     detail: None,
                 });
                 match inventory {
-                    Ok(inv) => self.inventory = inv,
+                    Ok(inv) => {
+                        let missing: Vec<ExtensionId> = inv
+                            .iter()
+                            .map(|(id, _)| id.clone())
+                            .filter(|id| !self.market.contains_key(id))
+                            .collect();
+                        if self.online() && !missing.is_empty() {
+                            self.effects.push(Effect::FetchInfo(missing));
+                        }
+                        self.inventory = inv;
+                    }
                     Err(e) => state.log.push(LogLine {
                         kind: LogKind::Failed,
                         text: "Cannot re-read installed extensions".into(),
@@ -439,6 +549,7 @@ impl App {
                 _ => {}
             },
             Mode::Help => self.mode = Mode::Normal,
+            Mode::Search(_) => return self.on_key_search(key),
             Mode::ConfirmQuit => {
                 if matches!(key.code, KeyCode::Char('y' | 'Y')) {
                     self.should_quit = true;
@@ -543,9 +654,79 @@ impl App {
                     return Some(Effect::OpenUrl(id.open_vsx_url(&self.gallery_url)));
                 }
             }
+            KeyCode::Char('s') => {
+                if self.online() {
+                    self.mode = Mode::Search(SearchState {
+                        editing: true,
+                        ..SearchState::default()
+                    });
+                } else {
+                    self.status = Some("Search needs network access (offline mode)".into());
+                }
+            }
             _ => {}
         }
         self.clamp();
+        None
+    }
+
+    fn on_key_search(&mut self, key: KeyEvent) -> Option<Effect> {
+        let Mode::Search(s) = &mut self.mode else {
+            return None;
+        };
+        if s.editing {
+            match key.code {
+                KeyCode::Enter if !s.query.trim().is_empty() => {
+                    s.editing = false;
+                    s.loading = true;
+                    s.error = None;
+                    return Some(Effect::Search(s.query.trim().to_owned()));
+                }
+                KeyCode::Esc => self.mode = Mode::Normal,
+                KeyCode::Backspace => {
+                    s.query.pop();
+                }
+                KeyCode::Char(c) => s.query.push(c),
+                _ => {}
+            }
+            return None;
+        }
+        let len = s.results.len();
+        let selected = s
+            .table
+            .selected()
+            .and_then(|i| s.results.get(i))
+            .and_then(ExtensionInfo::extension_id);
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => self.mode = Mode::Normal,
+            KeyCode::Char('/' | 's') => s.editing = true,
+            KeyCode::Down | KeyCode::Char('j') if len > 0 => {
+                s.table
+                    .select(Some(s.table.selected().map_or(0, |i| (i + 1).min(len - 1))));
+            }
+            KeyCode::Up | KeyCode::Char('k') if len > 0 => {
+                s.table
+                    .select(Some(s.table.selected().map_or(0, |i| i.saturating_sub(1))));
+            }
+            KeyCode::Char('i' | ' ') | KeyCode::Enter => {
+                if let Some(id) = selected {
+                    if self.inventory.is_installed(&id) {
+                        self.status = Some(format!("{id}: already installed"));
+                    } else if self.marks.shift_remove(&id).is_some() {
+                        self.status = Some(format!("Unmarked {id}"));
+                    } else {
+                        self.marks.insert(id.clone(), Mark::Install);
+                        self.status = Some(format!("Marked {id}: Install"));
+                    }
+                }
+            }
+            KeyCode::Char('o') => {
+                if let Some(id) = selected {
+                    return Some(Effect::OpenUrl(id.open_vsx_url(&self.gallery_url)));
+                }
+            }
+            _ => {}
+        }
         None
     }
 
@@ -812,6 +993,71 @@ mod tests {
         app.on_key(key(KeyCode::Char(' '))); // optional a.dbg
         let plan = app.build_plan().unwrap();
         assert_eq!(plan.actions.len(), 2);
+    }
+
+    fn info(id: &str, version: &str) -> ExtensionInfo {
+        ExtensionInfo {
+            id: id.into(),
+            version: version.into(),
+            display_name: None,
+            description: None,
+            deprecated: false,
+        }
+    }
+
+    #[test]
+    fn market_info_marks_outdated_and_refetches_after_apply() {
+        let mut app = app(&["a.lsp", "x.unknown"]);
+        app.go_online();
+        assert!(
+            matches!(app.take_effects().as_slice(), [Effect::FetchInfo(ids)] if ids.len() == 2)
+        );
+        app.on_worker(WorkerMsg::MarketInfo {
+            infos: vec![info("a.lsp", "2.0"), info("x.unknown", "1.0")],
+            errors: vec![],
+        });
+        assert_eq!(app.market_state, MarketState::Ready);
+        assert_eq!(app.outdated(), 1);
+        assert_eq!(app.items()[0].latest.as_deref(), Some("2.0"));
+
+        app.mode = Mode::Applying(ApplyState::default());
+        let inv = Inventory::new(vec![crate::backend::InstalledExtension {
+            id: ExtensionId::parse("a.new").unwrap(),
+            version: "1".into(),
+        }]);
+        app.on_worker(WorkerMsg::Done { inventory: Ok(inv) });
+        assert!(
+            matches!(app.take_effects().as_slice(), [Effect::FetchInfo(ids)] if ids.len() == 1)
+        );
+    }
+
+    #[test]
+    fn search_marks_install() {
+        let mut app = app(&[]);
+        app.on_key(key(KeyCode::Char('s')));
+        assert!(app.status.as_deref().unwrap_or("").contains("offline"));
+        app.go_online();
+        app.on_key(key(KeyCode::Char('s')));
+        for c in "lint".chars() {
+            app.on_key(key(KeyCode::Char(c)));
+        }
+        assert_eq!(
+            app.on_key(key(KeyCode::Enter)),
+            Some(Effect::Search("lint".into()))
+        );
+        app.on_worker(WorkerMsg::SearchResults(Ok(vec![
+            info("z.lint", "1.0"),
+            info("y.lint", "1.0"),
+        ])));
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Char('i')));
+        assert_eq!(
+            app.marks.get(&ExtensionId::parse("y.lint").unwrap()),
+            Some(&Mark::Install)
+        );
+        app.on_key(key(KeyCode::Esc));
+        assert!(matches!(app.mode, Mode::Normal));
+        assert_eq!(app.pending(), 1);
     }
 
     #[test]
