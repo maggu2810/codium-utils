@@ -285,6 +285,12 @@ impl<'a> Planner<'a> {
             pre_release: entry.is_some_and(|e| e.pre_release),
             force: false,
         };
+        if let Some(w) = entry.and_then(|e| e.warning.as_deref()) {
+            self.notes.push(format!(
+                "WARNING `{id}`: {}",
+                w.split_whitespace().collect::<Vec<_>>().join(" ")
+            ));
+        }
         self.installs.insert(id.clone(), (request, reason));
         Ok(())
     }
@@ -385,6 +391,11 @@ mod tests {
         category = "c"
         [extensions."a.dbg"]
         category = "c"
+        [extensions."a.warn"]
+        category = "c"
+        warning = """
+        Sends data
+        somewhere."""
         [extensions."a.pinned"]
         category = "c"
         version = "1.0.0"
@@ -403,7 +414,7 @@ mod tests {
         name = "C++"
         includes = ["cmake"]
         extensions = ["a.lsp"]
-        optional = ["a.dbg", "a.pinned"]
+        optional = ["a.dbg", "a.pinned", "a.warn"]
         removes = ["old.pack"]
     "#;
 
@@ -570,6 +581,8 @@ mod tests {
     #[test]
     fn installing_deprecated_adds_note() {
         let (cat, inv) = setup(&[]);
+        let plan = Planner::plan(&cat, &inv, Intent::Install(vec![id("a.warn")])).unwrap();
+        assert_eq!(plan.notes, vec!["WARNING `a.warn`: Sends data somewhere."]);
         let plan = Planner::plan(&cat, &inv, Intent::Install(vec![id("old.lsp")])).unwrap();
         assert_eq!(plan.actions.len(), 1);
         assert_eq!(

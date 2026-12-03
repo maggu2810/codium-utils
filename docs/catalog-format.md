@@ -70,6 +70,7 @@ why         = "Replaced by the official LLVM clangd extension."
 | `description` | string | no | What the extension does. |
 | `why` | string | no | Why we use it / why it is deprecated. |
 | `notes` | string | no | Free-form hints (setup, configuration). |
+| `warning` | string | no | Important caveat (privacy, licence, side effects). Shown highlighted in `show`, the TUI detail pane and bundle member lists (`⚠`), and repeated as `WARNING` in the plan before the extension is installed. |
 | `status` | enum | no | `active` (default) or `deprecated`. |
 | `replaced_by` | array of ids | no | Successors; only allowed with `deprecated`, and each successor must be `active`. Empty + `deprecated` = "just remove". |
 | `conflicts_with` | array of ids | no | Should not be installed together (shown as warning). |

@@ -145,6 +145,13 @@
             "null"
           ]
         },
+        "warning": {
+          "description": "Important caveat (privacy, licence, side effects); shown prominently\nand repeated in the plan before installation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "why": {
           "description": "Why we use it, or why it is deprecated.",
           "type": [

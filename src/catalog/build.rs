@@ -121,6 +121,7 @@ pub fn build(raw: RawCatalog) -> (Option<Catalog>, Vec<Diagnostic>) {
                 description: ext.description,
                 why: ext.why,
                 notes: ext.notes,
+                warning: ext.warning,
                 status: st,
                 replaced_by,
                 conflicts_with,

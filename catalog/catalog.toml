@@ -50,9 +50,14 @@ description = "Preview (Mermaid, PlantUML, math), linting, spell checking, editi
 extensions = [
   "shd101wyy.markdown-preview-enhanced",
   "jebbs.plantuml",
+  "bpruitt-goddard.mermaid-markdown-syntax-highlighting",
   "davidanson.vscode-markdownlint",
   "streetsidesoftware.code-spell-checker",
   "yzhang.markdown-all-in-one",
+]
+optional = [
+  "mermaidchart.vscode-mermaid-chart",
+  "zaaack.markdown-editor",
 ]
 
 [bundles.cmake]
@@ -146,6 +151,33 @@ linux.fedora = ["java-25-openjdk-headless", "graphviz"]
 linux.debian = ["default-jre-headless", "graphviz"]
 linux.arch = ["jre-openjdk-headless", "graphviz"]
 macos.brew = ["openjdk", "graphviz"]
+
+[extensions."bpruitt-goddard.mermaid-markdown-syntax-highlighting"]
+name = "Mermaid Markdown Syntax Highlighting"
+category = "markdown"
+why = "Syntax highlighting for Mermaid code inside ```mermaid blocks of Markdown files and in .mmd files."
+
+[extensions."mermaidchart.vscode-mermaid-chart"]
+name = "Mermaid (official)"
+category = "markdown"
+why = """
+Official Mermaid extension: editing and live preview of standalone .mmd
+files (the counterpart of the PlantUML extension for .puml files)."""
+notes = """
+Also offers optional Mermaid Chart cloud and AI features, which need an
+account; local editing and preview work without one."""
+
+[extensions."zaaack.markdown-editor"]
+name = "Markdown Editor (WYSIWYG)"
+category = "markdown"
+why = """
+Typora-like WYSIWYG / instant-rendering editor for Markdown (based on
+Vditor) with Mermaid, KaTeX and Graphviz support."""
+warning = """
+PlantUML diagrams are rendered via the PUBLIC server www.plantuml.com:
+the diagram source leaves your machine. Do not open Markdown files with
+confidential PlantUML diagrams in this editor; use Markdown Preview
+Enhanced (renders PlantUML locally) for those."""
 
 [extensions."davidanson.vscode-markdownlint"]
 name = "markdownlint"

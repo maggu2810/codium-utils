@@ -53,6 +53,9 @@ pub struct RawExtension {
     pub why: Option<String>,
     /// Free-form hints (setup, configuration).
     pub notes: Option<String>,
+    /// Important caveat (privacy, licence, side effects); shown prominently
+    /// and repeated in the plan before installation.
+    pub warning: Option<String>,
     #[serde(default)]
     pub status: RawStatus,
     /// Successors of a deprecated extension.

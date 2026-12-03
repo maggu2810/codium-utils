@@ -7,6 +7,7 @@ use codium_setup::commands::{self, Context};
 use codium_setup::config::Settings;
 
 fn main() -> ExitCode {
+    exit_quietly_on_broken_pipe();
     let cli = Cli::parse();
     match run(cli) {
         Ok(code) => code,
@@ -33,4 +34,22 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Some(Command::Catalog(cmd)) => commands::catalog_cmd(&ctx, cmd),
         Some(Command::Config(cmd)) => commands::config_cmd(&ctx, cmd),
     }
+}
+
+/// `codium-setup list | head` closes stdout early; `println!` then panics
+/// with "Broken pipe". Exit silently instead, like other CLI tools.
+fn exit_quietly_on_broken_pipe() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info
+            .payload()
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| info.payload().downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        if msg.contains("Broken pipe") {
+            std::process::exit(0);
+        }
+        default_hook(info);
+    }));
 }

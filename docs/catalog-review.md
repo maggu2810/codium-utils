@@ -60,3 +60,12 @@ are unmaintained.
 | Standalone `.mmd` files | none | `mermaidchart.vscode-mermaid-chart` (official Mermaid extension, MIT, active, 2.2 M; includes optional Mermaid Chart cloud/AI features) | **Proposal M2**: add as optional. |
 | WYSIWYG / Typora-like editor | none | `zaaack.markdown-editor` and `cweijan.vscode-office` (both Vditor-based, MIT, active; Mermaid, KaTeX, Graphviz), `jonathan-yeung.mark-sharp` (proprietary licence, paid features, telemetry), `markdown-inline-preview.markdown-inline-preview` (very new, 1 star) | **Proposal M3**: add `zaaack.markdown-editor` as optional. Caveat: Vditor renders PlantUML via the public `plantuml.com` server (diagram source leaves the machine). Office Viewer replaces the default editor for Markdown *and* Office/PDF files — more intrusive. |
 | Grammar (beyond spelling) | none | `elijah-potter.harper` (Harper by Automattic, Apache-2.0, offline, Rust, active), `ltex-plus.vscode-ltex-plus` (LanguageTool, Java) | **Proposal M4**: add Harper as optional. |
+
+#### Decisions (2026-12-03)
+
+| # | Decision | Catalog change |
+|---|---|---|
+| M1 | Add | `bpruitt-goddard.mermaid-markdown-syntax-highlighting` mandatory in `markdown` |
+| M2 | Standalone `.puml` / `.mmd` support at least optional | `jebbs.plantuml` stays mandatory; `mermaidchart.vscode-mermaid-chart` optional in `markdown` |
+| M3 | Offer, with a clearly visible PlantUML caveat | `zaaack.markdown-editor` optional in `markdown` with the new catalog field `warning` (shown highlighted in `show`, TUI details, bundle member lists, and as `WARNING` in the plan) |
+| M4 | Not added | Code Spell Checker already covers spelling; Harper would add grammar hints but duplicates spelling diagnostics. Can be added later as optional if wanted. |

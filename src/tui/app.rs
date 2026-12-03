@@ -153,6 +153,8 @@ pub struct Item {
     pub replaced_by: Vec<ExtensionId>,
     /// Newer version on Open VSX, if known.
     pub latest: Option<String>,
+    /// The catalog entry carries a warning.
+    pub warned: bool,
 }
 
 pub struct App {
@@ -295,6 +297,7 @@ impl App {
                 }),
                 replaced_by: r.entry.map(|e| e.replaced_by.clone()).unwrap_or_default(),
                 latest: self.latest_if_newer(&r.id).map(str::to_owned),
+                warned: r.entry.is_some_and(|e| e.warning.is_some()),
                 mark: self.marks.get(&r.id).copied(),
                 id: r.id,
                 version: r.version,

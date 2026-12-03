@@ -174,13 +174,16 @@ fn item_row(item: &Item) -> Row<'static> {
     if item.state == State::Deprecated && !item.replaced_by.is_empty() {
         name.push_str(" →R");
     }
+    let name_cell = if item.warned {
+        Cell::from(format!("{name} ⚠")).red()
+    } else if item.state == State::Deprecated {
+        Cell::from(name).yellow()
+    } else {
+        Cell::from(name)
+    };
     Row::new([
         Cell::from(marker).style(style),
-        Cell::from(name).style(if item.state == State::Deprecated {
-            Style::new().yellow()
-        } else {
-            Style::new()
-        }),
+        name_cell,
         if item.latest.is_some() {
             Cell::from(version_text(item)).cyan()
         } else {
@@ -214,6 +217,13 @@ fn render_extension_detail(frame: &mut Frame<'_>, area: Rect, app: &App, id: Opt
     ));
     if entry.is_some_and(|e| e.name.is_some()) {
         lines.push(Line::from(id.to_string()).dim());
+    }
+    if let Some(w) = entry.and_then(|e| e.warning.as_deref()) {
+        lines.push(Line::default());
+        lines.push(Line::from(" ⚠ WARNING ").bold().reversed().red());
+        for l in w.trim().lines() {
+            lines.push(Line::from(l.to_owned()).red().bold());
+        }
     }
     lines.push(Line::default());
     lines.push(Line::from(vec![
@@ -420,10 +430,18 @@ fn render_bundle_detail(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
                 Membership::Optional if selection.is_some_and(|s| s.contains(id)) => "[x]",
                 Membership::Optional => "[ ]",
             };
+            let warned = app
+                .catalog
+                .extension(id)
+                .is_some_and(|e| e.warning.is_some());
             Row::new([
                 Cell::from(check),
                 Cell::from(if installed { "✓" } else { " " }).green(),
-                Cell::from(id.to_string()),
+                if warned {
+                    Cell::from(format!("{id} ⚠")).red()
+                } else {
+                    Cell::from(id.to_string())
+                },
                 Cell::from(match m {
                     Membership::Mandatory => "",
                     Membership::Optional => "opt",
@@ -616,7 +634,11 @@ fn render_plan(frame: &mut Frame<'_>, app: &App) {
     );
     let mut lines: Vec<Line<'static>> = Vec::new();
     for n in &plan.notes {
-        lines.push(Line::from(format!("note: {n}")).yellow());
+        if n.starts_with("WARNING") {
+            lines.push(Line::from(format!("⚠ {n}")).red().bold());
+        } else {
+            lines.push(Line::from(format!("note: {n}")).yellow());
+        }
     }
     for a in &plan.actions {
         lines.push(action_line(a));

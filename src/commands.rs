@@ -369,6 +369,12 @@ pub fn show(ctx: &Context, id: &str) -> Result<ExitCode> {
 
     let title = entry.map_or(id.as_str(), |e| e.display_name());
     println!("{}  ({id})", s.bold(title));
+    if let Some(w) = entry.and_then(|e| e.warning.as_deref()) {
+        println!("{}", s.red(&s.bold("⚠ WARNING:")));
+        for line in w.trim().lines() {
+            println!("  {}", s.red(line));
+        }
+    }
     let field = |k: &str, v: &str| println!("{:<12} {v}", s.bold(&format!("{k}:")));
     let block = |k: &str, v: &str| {
         println!("{}", s.bold(&format!("{k}:")));
@@ -556,7 +562,11 @@ pub fn change(ctx: &Context, intent: Intent, confirm: ConfirmArgs) -> Result<Exi
 pub fn print_plan(ctx: &Context, plan: &Plan, show_skipped: bool) {
     let s = &ctx.style;
     for n in &plan.notes {
-        println!("{} {n}", s.yellow("note:"));
+        if n.starts_with("WARNING") {
+            println!("{}", s.red(&s.bold(&format!("⚠ {n}"))));
+        } else {
+            println!("{} {n}", s.yellow("note:"));
+        }
     }
     if show_skipped {
         for skip in &plan.skipped {
@@ -767,7 +777,12 @@ fn bundle_show(ctx: &Context, key: &str) -> Result<ExitCode> {
             Membership::Optional => s.dim("optional "),
         };
         let name = catalog.extension(id).map_or("", |e| e.display_name());
-        println!("{marker} {kind}{:<w$}  {name}", id.as_str());
+        let warn = if catalog.extension(id).is_some_and(|e| e.warning.is_some()) {
+            format!("  {}", s.red("⚠ see `show` warning"))
+        } else {
+            String::new()
+        };
+        println!("{marker} {kind}{:<w$}  {name}{warn}", id.as_str());
     }
     if !resolved.removes.is_empty() {
         println!("\n{}", s.bold("Removes:"));

@@ -32,6 +32,7 @@ pub struct Extension {
     pub description: Option<String>,
     pub why: Option<String>,
     pub notes: Option<String>,
+    pub warning: Option<String>,
     pub status: Status,
     pub replaced_by: Vec<ExtensionId>,
     pub conflicts_with: Vec<ExtensionId>,
