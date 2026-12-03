@@ -22,7 +22,11 @@ const PARALLEL_REQUESTS: usize = 8;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExtensionInfo {
     pub id: String,
+    /// Latest *stable* version (what `codium --install-extension` installs).
     pub version: String,
+    /// Latest pre-release version, if newer than the stable one.
+    #[serde(default)]
+    pub pre_release_version: Option<String>,
     pub display_name: Option<String>,
     pub description: Option<String>,
     #[serde(default)]
@@ -30,6 +34,14 @@ pub struct ExtensionInfo {
 }
 
 impl ExtensionInfo {
+    /// Latest version of the channel in use (`pre_release`: catalog flag).
+    pub fn latest(&self, pre_release: bool) -> &str {
+        match (&self.pre_release_version, pre_release) {
+            (Some(v), true) => v,
+            _ => &self.version,
+        }
+    }
+
     pub fn extension_id(&self) -> Option<ExtensionId> {
         ExtensionId::parse(&self.id).ok()
     }
@@ -58,6 +70,8 @@ struct ApiExtension {
     description: Option<String>,
     #[serde(default)]
     deprecated: bool,
+    #[serde(default)]
+    pre_release: bool,
 }
 
 impl From<ApiExtension> for ExtensionInfo {
@@ -65,10 +79,60 @@ impl From<ApiExtension> for ExtensionInfo {
         Self {
             id: format!("{}.{}", a.namespace, a.name).to_ascii_lowercase(),
             version: a.version,
+            pre_release_version: None,
             display_name: a.display_name.filter(|s| !s.is_empty()),
             description: a.description.filter(|s| !s.is_empty()),
             deprecated: a.deprecated,
         }
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct GalleryResponse {
+    #[serde(default)]
+    results: Vec<GalleryResult>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct GalleryResult {
+    #[serde(default)]
+    extensions: Vec<GalleryExtension>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct GalleryExtension {
+    #[serde(default)]
+    versions: Vec<GalleryVersion>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct GalleryVersion {
+    version: String,
+    #[serde(default)]
+    properties: Vec<GalleryProperty>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct GalleryProperty {
+    key: String,
+    value: String,
+}
+
+impl GalleryResponse {
+    /// Versions are listed newest first.
+    fn latest_stable(&self) -> Option<String> {
+        self.results
+            .first()?
+            .extensions
+            .first()?
+            .versions
+            .iter()
+            .find(|v| {
+                !v.properties
+                    .iter()
+                    .any(|p| p.key == "Microsoft.VisualStudio.Code.PreRelease" && p.value == "true")
+            })
+            .map(|v| v.version.clone())
     }
 }
 
@@ -97,13 +161,13 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// Default cache file: `$XDG_CACHE_HOME/codium-setup/open-vsx.json`.
+/// Default cache file: `$XDG_CACHE_HOME/codium-setup/open-vsx-v2.json`.
 pub fn default_cache_path() -> Option<PathBuf> {
     use etcetera::BaseStrategy;
     etcetera::choose_base_strategy().ok().map(|s| {
         s.cache_dir()
             .join(crate::config::APP_DIR)
-            .join("open-vsx.json")
+            .join("open-vsx-v2.json")
     })
 }
 
@@ -157,11 +221,61 @@ impl OpenVsx {
             return Ok(info.clone());
         }
         let url = format!("{}/api/{}/{}", self.base_url, id.publisher(), id.name());
-        let info = self.get::<ApiExtension>(&url)?.map(ExtensionInfo::from);
+        let Some(api) = self.get::<ApiExtension>(&url)? else {
+            return self.remember(id, None);
+        };
+        let pre_release = api.pre_release;
+        let mut info = ExtensionInfo::from(api);
+        if pre_release {
+            // The REST API reports the newest version including pre-releases
+            // (e.g. GitLens nightlies); VSCodium installs the newest stable one.
+            if let Some(stable) = self.latest_stable_version(id)? {
+                info.pre_release_version = Some(std::mem::replace(&mut info.version, stable));
+            }
+        }
+        self.remember(id, Some(info))
+    }
+
+    fn remember(
+        &self,
+        id: &ExtensionId,
+        info: Option<ExtensionInfo>,
+    ) -> Result<Option<ExtensionInfo>, MarketError> {
         if let Ok(mut cache) = self.cache.lock() {
             cache.entries.insert(id.to_string(), (now(), info.clone()));
         }
         Ok(info)
+    }
+
+    /// Newest version without the pre-release flag, via the VS Code compatible
+    /// gallery endpoint (the one VSCodium uses itself).
+    fn latest_stable_version(&self, id: &ExtensionId) -> Result<Option<String>, MarketError> {
+        let url = format!("{}/vscode/gallery/extensionquery", self.base_url);
+        let http = |source| MarketError::Http {
+            url: url.clone(),
+            source: Box::new(source),
+        };
+        let body = serde_json::json!({
+            "filters": [{
+                "criteria": [{ "filterType": 7, "value": id.as_str() }],
+                "pageNumber": 1,
+                "pageSize": 1
+            }],
+            // IncludeVersions | IncludeVersionProperties
+            "flags": 0x1 | 0x10
+        });
+        let mut resp = self
+            .agent
+            .post(&url)
+            .header("Accept", "application/json;api-version=3.0-preview.1")
+            .send_json(&body)
+            .map_err(http)?;
+        let status = resp.status().as_u16();
+        if status != 200 {
+            return Err(MarketError::Status { url, status });
+        }
+        let gallery: GalleryResponse = resp.body_mut().read_json().map_err(http)?;
+        Ok(gallery.latest_stable())
     }
 
     /// Fetches several extensions in parallel. Errors are kept per id.
@@ -281,12 +395,34 @@ mod tests {
     }
 
     #[test]
+    fn gallery_latest_stable_skips_pre_releases() {
+        let json = r#"{"results":[{"extensions":[{"versions":[
+            {"version":"2026.12.3","properties":[{"key":"Microsoft.VisualStudio.Code.PreRelease","value":"true"}]},
+            {"version":"2026.12.2","properties":[{"key":"Microsoft.VisualStudio.Code.PreRelease","value":"true"}]},
+            {"version":"19.7.0","properties":[{"key":"Microsoft.VisualStudio.Code.Engine","value":"^1.90.0"}]},
+            {"version":"19.6.0"}]}]}]}"#;
+        let g: GalleryResponse = serde_json::from_str(json).unwrap();
+        assert_eq!(g.latest_stable().as_deref(), Some("19.7.0"));
+        let info = ExtensionInfo {
+            id: "a.b".into(),
+            version: "19.7.0".into(),
+            pre_release_version: Some("2026.12.3".into()),
+            display_name: None,
+            description: None,
+            deprecated: false,
+        };
+        assert_eq!(info.latest(false), "19.7.0");
+        assert_eq!(info.latest(true), "2026.12.3");
+    }
+
+    #[test]
     fn cache_is_used() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("c.json");
         let info = ExtensionInfo {
             id: "a.b".into(),
             version: "1.0.0".into(),
+            pre_release_version: None,
             display_name: None,
             description: None,
             deprecated: false,
@@ -325,6 +461,13 @@ mod tests {
             .unwrap();
         assert_eq!(info.display_name.as_deref(), Some("clangd"));
         assert!(!market.search("clangd", 5).unwrap().is_empty());
+        // GitLens publishes nightly pre-releases; stable must not be one.
+        let gitlens = market
+            .info(&ExtensionId::parse("eamodio.gitlens").unwrap())
+            .unwrap()
+            .unwrap();
+        assert!(gitlens.pre_release_version.is_some(), "{gitlens:?}");
+        assert!(!gitlens.version.starts_with("20"), "{gitlens:?}");
         assert!(
             market
                 .info(&ExtensionId::parse("does-not.exist-xyz").unwrap())

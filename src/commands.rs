@@ -199,6 +199,7 @@ struct JsonOutdated<'a> {
 
 fn list_outdated(ctx: &Context, json: bool) -> Result<ExitCode> {
     let market = ctx.require_market("--outdated")?;
+    let catalog = ctx.catalog()?;
     let backend = ctx.backend();
     let inv = ctx.inventory(&backend)?;
     let ids: Vec<ExtensionId> = inv.iter().map(|(id, _)| id.clone()).collect();
@@ -208,8 +209,10 @@ fn list_outdated(ctx: &Context, json: bool) -> Result<ExitCode> {
         match result {
             Ok(Some(info)) => {
                 let installed = inv.version(id).unwrap_or_default();
-                if marketplace::is_newer(&info.version, installed) {
-                    outdated.push((id, installed, info.version.as_str()));
+                let pre = catalog.extension(id).is_some_and(|e| e.pre_release);
+                let latest = info.latest(pre);
+                if marketplace::is_newer(latest, installed) {
+                    outdated.push((id, installed, latest));
                 }
             }
             Ok(None) => {
@@ -438,11 +441,16 @@ pub fn show(ctx: &Context, id: &str) -> Result<ExitCode> {
         match market.info(&id) {
             Ok(Some(info)) => {
                 let installed = inv.version(&id);
-                let mut v = info.version.clone();
-                if installed.is_some_and(|i| marketplace::is_newer(&info.version, i)) {
+                let pre = entry.is_some_and(|e| e.pre_release);
+                let latest = info.latest(pre);
+                let mut v = latest.to_owned();
+                if installed.is_some_and(|i| marketplace::is_newer(latest, i)) {
                     v.push_str(&format!("  {}", s.cyan("(update available)")));
                 }
                 field("Latest", &v);
+                if let Some(p) = info.pre_release_version.as_deref().filter(|_| !pre) {
+                    field("Pre-release", &s.dim(p));
+                }
                 if info.deprecated {
                     field("Open VSX", &s.yellow("marked as deprecated"));
                 }

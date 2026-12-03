@@ -270,7 +270,9 @@ impl App {
     pub fn latest_if_newer(&self, id: &ExtensionId) -> Option<&str> {
         let installed = self.inventory.version(id)?;
         let info = self.market.get(id)?;
-        marketplace::is_newer(&info.version, installed).then_some(info.version.as_str())
+        let pre = self.catalog.extension(id).is_some_and(|e| e.pre_release);
+        let latest = info.latest(pre);
+        marketplace::is_newer(latest, installed).then_some(latest)
     }
 
     pub fn outdated(&self) -> usize {
@@ -1075,6 +1077,7 @@ mod tests {
         ExtensionInfo {
             id: id.into(),
             version: version.into(),
+            pre_release_version: None,
             display_name: None,
             description: None,
             deprecated: false,
