@@ -24,6 +24,9 @@ deleted and remains available in the git history.
 
 ## Extensions installed by the script
 
+This is the state at migration time; later changes are recorded in
+[catalog-review.md](catalog-review.md).
+
 All of them stay `active`. Bundle membership: **M** = mandatory,
 **O** = optional.
 

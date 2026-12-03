@@ -19,17 +19,17 @@ repository activity (`gh api repos/...`), upstream issues and READMEs.
 | `twxs.cmake` | Last release 2020. CMake Tools ≥ 1.20 includes CMake language support; maintainers: "TWXS is no longer needed" ([vscode-cmake-tools#4288](https://github.com/microsoft/vscode-cmake-tools/issues/4288)). | `deprecated`, `replaced_by = ms-vscode.cmake-tools`; removed from bundle `cmake` |
 | `timonwong.shellcheck` | Bundles ShellCheck binaries for common platforms. | `system_packages` removed, note added |
 
-### Proposals (need a decision)
+### Decided and applied (follow-up, same day)
 
-| # | Extension | Finding | Proposal |
-|---|---|---|---|
-| P1 | `webfreak.debug` (Native Debug) | Last Open VSX release 0.27.0 (2024-02); repository activity until 2025-08. | Use `eclipse-cdt.cdt-gdb-vscode` (Eclipse CDT GDB Debug Adapter, 3.0.0 2026-11, ~1 M downloads) for GDB: `gdb` (local) and `gdbtarget` (remote gdbserver, attach/launch) — fits Yocto/embedded. Make it mandatory in `yocto`, optional in `cpp`; deprecate Native Debug with `replaced_by` CDT GDB. |
-| P2 | `bbenoist.doxygen` | Unmaintained since 2017; only provides a language for `.dox` files, **not** Doxygen highlighting in C/C++ comments (the old script's description was wrong). | Deprecate without replacement, unless `.dox` files are used. |
-| P3 | `jeff-hykin.better-cpp-syntax` | VSCodium's built-in C/C++ grammar *is* this grammar (VS Code `extensions/cpp/cgmanifest.json`); the extension only adds a possibly newer copy (Open VSX 1.27.1, 2024-07); clangd adds semantic highlighting on top. | Deprecate without replacement, or make optional in `cpp`. |
-| P4 | `cheshirekow.cmake-format` | cmakelang: last release 0.6.13 (2021), repository inactive since 2024-05, not packaged in Fedora 45. Maintained alternative: `gersemi` (active 2026-10), but its VS Code extensions on Open VSX are new and small (< 1000 downloads, single maintainers). | Keep for now but make optional in `cmake`; revisit gersemi integration later. |
-| P5 | `llvm-vs-code-extensions.lldb-dap` | Official LLDB DAP extension by LLVM (active, needs the `lldb` package; Fedora: `lldb`). | Add as optional in `cpp`, as alternative to CodeLLDB. |
-| P6 | `kweihmann.oelint-vscode` | Linter integration for BitBake recipes (`oelint-adv`), small user base. | Add as optional in `yocto`. |
-| P7 | More Kylin extensions on Open VSX (`kylinideteam.cmake-intellisence`, `kylinideteam.kylin-debug`) | Same overlap as the other Kylin entries. | Add as `deprecated` (replaced by CMake Tools / the chosen GDB debugger) so `replace` cleans them up. |
+| # | Decision | Catalog change |
+|---|---|---|
+| P1 | GDB: use CDT GDB Debug Adapter | `eclipse-cdt.cdt-gdb-vscode` added (mandatory in `yocto`, optional in `cpp`); `webfreak.debug` deprecated → CDT GDB; `kylinideteam.cppdebug` now points to CDT GDB |
+| P2 | Deprecate `bbenoist.doxygen` | deprecated without replacement (only `.dox` files, unmaintained since 2017); removed by bundle `cpp` |
+| P3 | Deprecate `jeff-hykin.better-cpp-syntax` | deprecated without replacement (VSCodium's built-in C/C++ grammar comes from it); removed by bundle `cpp` |
+| P4 | Replace cmake-format by gersemi | `cheshirekow.cmake-format` deprecated → `joyofmadness.vscode-gersemi-format` (mandatory in `cmake`). Chosen over `alexandar-djordjevic.gersemi-cmake-formatter`, which runs gersemi on the file on disk instead of the editor buffer. Needs `pipx install gersemi`. |
+| P5 | Add LLDB DAP | `llvm-vs-code-extensions.lldb-dap` optional in `cpp` (Fedora: `lldb`) |
+| P6 | Add oelint | `kweihmann.oelint-vscode` optional in `yocto` (needs `pipx install oelint-adv`) |
+| P7 | Clean up more Kylin extensions | `kylinideteam.cmake-intellisence` (→ CMake Tools) and `kylinideteam.kylin-debug` (→ CDT GDB) added as deprecated and to the bundles' `removes` |
 
 ### Kept as is
 
@@ -47,3 +47,16 @@ better maintained alternative on Open VSX.
 GitLens: maintained, but some features require a GitKraken account/licence;
 the free alternatives on Open VSX (`mhutchie.git-graph`, last release 2021)
 are unmaintained.
+
+### Markdown (Mermaid, PlantUML, editing)
+
+| Need | Current choice | Alternatives checked | Verdict |
+|---|---|---|---|
+| Preview with Mermaid + PlantUML + math, export | `shd101wyy.markdown-preview-enhanced` (0.8.41, 2026-11, 2.6 M downloads) | `bierner.markdown-mermaid` (Mermaid in the built-in preview only), `yss-tazawa.plantuml-markdown-preview` (new, 4 stars) | Keep MPE: the only one covering Mermaid **and** PlantUML; PlantUML renders locally (bundled jar + Java), no external server by default. |
+| Standalone `.puml` files | `jebbs.plantuml` | — | Keep (no maintained alternative on Open VSX; the fork "PlantUML Next" is not on Open VSX). |
+| Editing helpers (TOC, lists, shortcuts) | `yzhang.markdown-all-in-one` | — | Keep (de-facto standard; slow releases). |
+| Lint / spelling | `davidanson.vscode-markdownlint`, `streetsidesoftware.code-spell-checker` | — | Keep (both actively released). |
+| Mermaid syntax highlighting inside ```` ```mermaid ```` blocks | none | `bpruitt-goddard.mermaid-markdown-syntax-highlighting` (MIT, active 2026-09, 296 k) | **Proposal M1**: add, mandatory in `markdown`. |
+| Standalone `.mmd` files | none | `mermaidchart.vscode-mermaid-chart` (official Mermaid extension, MIT, active, 2.2 M; includes optional Mermaid Chart cloud/AI features) | **Proposal M2**: add as optional. |
+| WYSIWYG / Typora-like editor | none | `zaaack.markdown-editor` and `cweijan.vscode-office` (both Vditor-based, MIT, active; Mermaid, KaTeX, Graphviz), `jonathan-yeung.mark-sharp` (proprietary licence, paid features, telemetry), `markdown-inline-preview.markdown-inline-preview` (very new, 1 star) | **Proposal M3**: add `zaaack.markdown-editor` as optional. Caveat: Vditor renders PlantUML via the public `plantuml.com` server (diagram source leaves the machine). Office Viewer replaces the default editor for Markdown *and* Office/PDF files — more intrusive. |
+| Grammar (beyond spelling) | none | `elijah-potter.harper` (Harper by Automattic, Apache-2.0, offline, Rust, active), `ltex-plus.vscode-ltex-plus` (LanguageTool, Java) | **Proposal M4**: add Harper as optional. |

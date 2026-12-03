@@ -60,30 +60,33 @@ name = "CMake"
 description = "CMake workflow, language support and formatting."
 extensions = [
   "ms-vscode.cmake-tools",
-  "cheshirekow.cmake-format",
+  "joyofmadness.vscode-gersemi-format",
 ]
 removes = [
   "kylinideteam.kylin-cmake-tools",
+  "kylinideteam.cmake-intellisence",
 ]
 
 [bundles.cpp]
 name = "C / C++"
-description = "clangd-based C/C++ development with CMake; LLDB/GDB debugging optional."
+description = "clangd-based C/C++ development with CMake; LLDB / GDB debuggers optional."
 includes = ["cmake"]
 extensions = [
   "llvm-vs-code-extensions.vscode-clangd",
-  "jeff-hykin.better-cpp-syntax",
-  "bbenoist.doxygen",
 ]
 optional = [
   "cschlosser.doxdocgen",
   "vadimcn.vscode-lldb",
-  "webfreak.debug",
+  "llvm-vs-code-extensions.lldb-dap",
+  "eclipse-cdt.cdt-gdb-vscode",
 ]
 removes = [
+  "bbenoist.doxygen",
+  "jeff-hykin.better-cpp-syntax",
   "kylinideteam.kylin-cpp-pack",
   "kylinideteam.kylin-clangd",
   "kylinideteam.cppdebug",
+  "kylinideteam.kylin-debug",
   "franneck94.vscode-c-cpp-dev-extension-pack",
   "franneck94.c-cpp-runner",
   "franneck94.vscode-c-cpp-config",
@@ -102,7 +105,10 @@ description = "BitBake support and GDB remote debugging for embedded targets."
 includes = ["shell"]
 extensions = [
   "yocto-project.yocto-bitbake",
-  "webfreak.debug",
+  "eclipse-cdt.cdt-gdb-vscode",
+]
+optional = [
+  "kweihmann.oelint-vscode",
 ]
 
 [bundles.git]
@@ -159,9 +165,12 @@ Markdown shortcuts, table-of-contents generation, list editing, formatting
 helpers, and other Markdown productivity features."""
 
 [extensions."bbenoist.doxygen"]
-name = "Doxygen"
+name = "Doxygen (bbenoist)"
 category = "docs"
-why = "Syntax highlighting and language support for Doxygen comments."
+status = "deprecated"
+why = """
+Unmaintained since 2017. Only adds a language for .dox files; it does not
+highlight Doxygen comments in C/C++ sources."""
 
 [extensions."cschlosser.doxdocgen"]
 name = "Doxygen Documentation Generator"
@@ -194,7 +203,11 @@ macos.brew = ["llvm"]
 [extensions."jeff-hykin.better-cpp-syntax"]
 name = "Better C++ Syntax"
 category = "cpp"
-why = "Improved syntax highlighting for C and C++ source files."
+status = "deprecated"
+why = """
+VSCodium's built-in C/C++ grammar is taken from this project; the extension
+only adds a possibly newer copy (last release 2024). clangd adds semantic
+highlighting on top."""
 
 [extensions."kylinideteam.kylin-cpp-pack"]
 name = "Kylin C++ Extension Pack"
@@ -264,12 +277,32 @@ that twxs.cmake is no longer needed
 [extensions."cheshirekow.cmake-format"]
 name = "cmake-format"
 category = "cmake"
-why = "Formatting support for CMakeLists.txt and other CMake files."
+status = "deprecated"
+replaced_by = ["joyofmadness.vscode-gersemi-format"]
+why = """
+cmakelang / cmake-format is unmaintained (last release 2021) and no longer
+packaged by Fedora; gersemi is the maintained CMake formatter."""
+
+[extensions."joyofmadness.vscode-gersemi-format"]
+name = "Gersemi (CMake formatter)"
+category = "cmake"
+why = """
+Formats CMakeLists.txt and *.cmake files with gersemi, an actively
+maintained CMake formatter. Formats the editor buffer (document and
+selection) and runs gersemi in the file's directory, so a project
+.gersemirc is respected."""
 notes = """
-Needs the cmake-format tool (Python package `cmakelang`), e.g.
-`pipx install cmakelang` where the distribution has no package."""
-[extensions."cheshirekow.cmake-format".system_packages]
-linux.debian = ["cmake-format"]
+Needs the gersemi tool: `pipx install gersemi` (not packaged by Fedora).
+Settings: gersemi.programPath, gersemi.programArgs. Chosen over
+alexandar-djordjevic.gersemi-cmake-formatter, which formats the file on
+disk instead of the editor buffer."""
+
+[extensions."kylinideteam.cmake-intellisence"]
+name = "Kylin CMake IntelliSense"
+category = "cmake"
+status = "deprecated"
+replaced_by = ["ms-vscode.cmake-tools"]
+why = "Overlaps with the CMake language support built into CMake Tools."
 
 [extensions."kylinideteam.kylin-cmake-tools"]
 name = "Kylin CMake Tools"
@@ -290,26 +323,57 @@ LLDB debugger integration for native/local C/C++ debugging (self-contained,
 ships its own LLDB). Does not replace
 GDB; useful for local projects where LLDB fits."""
 
-[extensions."webfreak.debug"]
-name = "Native Debug"
+[extensions."eclipse-cdt.cdt-gdb-vscode"]
+name = "CDT GDB Debug Adapter"
 category = "debug"
 why = """
-GDB and LLDB debugging including remote debugging, e.g. against gdbserver on
-Yocto / embedded targets with the SDK cross-GDB or gdb-multiarch on the PC."""
+GDB debugging by the Eclipse CDT team (actively maintained): debug type
+`gdb` for local programs and `gdbtarget` for remote targets (attach to or
+launch a gdbserver). Fits Yocto / embedded targets with the SDK cross-GDB
+or gdb-multiarch on the PC; works with the CDT Memory Inspector."""
 notes = """
 Target side: gdbserver in the image and debug symbols, e.g.
 EXTRA_IMAGE_FEATURES += "tools-debug dbg-pkgs"."""
-[extensions."webfreak.debug".system_packages]
+[extensions."eclipse-cdt.cdt-gdb-vscode".system_packages]
 linux.fedora = ["gdb"]
 linux.debian = ["gdb", "gdb-multiarch"]
 linux.arch = ["gdb"]
+
+[extensions."llvm-vs-code-extensions.lldb-dap"]
+name = "LLDB DAP"
+category = "debug"
+why = """
+Official LLDB debugger extension of the LLVM project, using the lldb-dap
+binary of the installed LLVM. Alternative to CodeLLDB that follows the
+system LLVM version."""
+[extensions."llvm-vs-code-extensions.lldb-dap".system_packages]
+linux.fedora = ["lldb"]
+linux.debian = ["lldb"]
+linux.arch = ["lldb"]
+macos.brew = ["llvm"]
+
+[extensions."webfreak.debug"]
+name = "Native Debug"
+category = "debug"
+status = "deprecated"
+replaced_by = ["eclipse-cdt.cdt-gdb-vscode"]
+why = """
+No Open VSX release since 2024-02. Replaced by the CDT GDB Debug Adapter,
+which covers local and remote (gdbserver) GDB debugging."""
 
 [extensions."kylinideteam.cppdebug"]
 name = "Kylin C/C++ Debug"
 category = "debug"
 status = "deprecated"
-replaced_by = ["webfreak.debug"]
-why = "Replaced by Native Debug for a GDB-oriented embedded / Yocto workflow."
+replaced_by = ["eclipse-cdt.cdt-gdb-vscode"]
+why = "Replaced by the CDT GDB Debug Adapter for a GDB-oriented embedded / Yocto workflow."
+
+[extensions."kylinideteam.kylin-debug"]
+name = "Kylin Native Debug"
+category = "debug"
+status = "deprecated"
+replaced_by = ["eclipse-cdt.cdt-gdb-vscode"]
+why = "Fork of Native Debug; replaced by the CDT GDB Debug Adapter."
 
 # =============================================================================
 # Assembly
@@ -323,6 +387,12 @@ why = "Syntax highlighting and language support for x86/x86-64 assembly code."
 # =============================================================================
 # Yocto / BitBake
 # =============================================================================
+
+[extensions."kweihmann.oelint-vscode"]
+name = "oelint-adv"
+category = "yocto"
+why = "Lints BitBake recipes, classes and appends with oelint-adv (style and common mistakes)."
+notes = "Needs the oelint-adv tool: `pipx install oelint-adv`."
 
 [extensions."yocto-project.yocto-bitbake"]
 name = "Yocto Project BitBake"
