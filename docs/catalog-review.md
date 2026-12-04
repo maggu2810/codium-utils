@@ -80,3 +80,21 @@ are unmaintained.
 
 Caveat: with both extensions and a system `shellcheck`, every finding is
 reported twice (`"bashIde.shellcheckPath": ""` avoids it).
+
+### Rust (2026-12-04)
+
+New category and bundle `rust` (user decision 2026-12-04: added as
+proposed).
+
+| # | Extension | Membership | Findings |
+|---|---|---|---|
+| R1 | `rust-lang.rust-analyzer` | mandatory | Official language server, MIT OR Apache-2.0, released daily; platform builds on Open VSX ship the server. Latest on Open VSX is a pre-release (0.4.x), stable is 0.3.x. Recommended `settings`: clippy on save, test explorer. System package `rustup`. |
+| R2 | `vadimcn.vscode-lldb` | mandatory (stays optional in `cpp`) | Standard Rust debugger with Rust visualisers. |
+| R3 | `tamasfe.even-better-toml` | mandatory | Extension release 2024-12, taplo repository active (2026-07); no better alternative. |
+| R4 | `fill-labs.dependi` | optional, with `warning` | Freemium (paid "Dependi Pro"); successor of `serayuzgur.crates`. |
+| R5 | `serayuzgur.crates` | deprecated → Dependi, removed by `rust` | Marked deprecated on Open VSX. |
+| R6 | `usernamehw.errorlens` | optional | MIT, active, 1.5 M downloads; not Rust-specific. |
+
+Not added: `swellaby.vscode-rust-test-adapter` (last release 2021,
+replaced by rust-analyzer's test explorer); separate Rust syntax
+extensions (rust-analyzer provides semantic highlighting).

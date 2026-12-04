@@ -25,6 +25,9 @@ name = "C / C++"
 [categories.cmake]
 name = "CMake"
 
+[categories.rust]
+name = "Rust"
+
 [categories.debug]
 name = "Debugging"
 
@@ -95,6 +98,22 @@ removes = [
   "franneck94.vscode-c-cpp-dev-extension-pack",
   "franneck94.c-cpp-runner",
   "franneck94.vscode-c-cpp-config",
+]
+
+[bundles.rust]
+name = "Rust"
+description = "rust-analyzer, LLDB debugging, Cargo.toml support."
+extensions = [
+  "rust-lang.rust-analyzer",
+  "vadimcn.vscode-lldb",
+  "tamasfe.even-better-toml",
+]
+optional = [
+  "fill-labs.dependi",
+  "usernamehw.errorlens",
+]
+removes = [
+  "serayuzgur.crates",
 ]
 
 [bundles.shell]
@@ -347,6 +366,66 @@ replaced_by = ["ms-vscode.cmake-tools"]
 why = "Replaced by the standard CMake Tools extension maintained by ms-vscode."
 
 # =============================================================================
+# Rust
+# =============================================================================
+
+[extensions."rust-lang.rust-analyzer"]
+name = "rust-analyzer"
+category = "rust"
+tags = ["lsp"]
+why = """
+Official Rust language server (rust-lang): completion, navigation, inlay
+type hints, refactorings, macro expansion, cargo check / clippy on save,
+and a test explorer."""
+notes = """
+The Open VSX build ships its own server binary. It needs a Rust toolchain
+(cargo, rustc, rust-src) for analysis. Once after installing rustup run
+"rustup-init" (Fedora; elsewhere "rustup default stable"), then
+"rustup component add rust-src"; ~/.cargo/bin must be on the PATH.
+Open VSX lists daily pre-releases (0.4.x) as latest; the stable channel is
+0.3.x."""
+settings = { "rust-analyzer.check.command" = "clippy", "rust-analyzer.testExplorer" = true }
+[extensions."rust-lang.rust-analyzer".system_packages]
+linux.fedora = ["rustup"]
+linux.debian = ["rustup"]
+linux.arch = ["rustup"]
+macos.brew = ["rustup"]
+
+[extensions."tamasfe.even-better-toml"]
+name = "Even Better TOML"
+category = "rust"
+why = """
+TOML language support (taplo): syntax, validation against JSON schemas
+(Cargo.toml, pyproject.toml, …), completion, and formatting."""
+notes = """
+Last extension release 2024-12; the underlying taplo project is still
+maintained and there is no better maintained TOML extension on Open VSX."""
+
+[extensions."fill-labs.dependi"]
+name = "Dependi"
+category = "rust"
+why = """
+Shows the latest versions of dependencies inline in Cargo.toml (also Go,
+npm, Python, …) and flags outdated ones. Successor of "crates"."""
+warning = """
+Freemium: the basic features are free; "Dependi Pro" (paid subscription)
+adds detailed vulnerability reports and private repository support."""
+
+[extensions."serayuzgur.crates"]
+name = "crates"
+category = "rust"
+status = "deprecated"
+replaced_by = ["fill-labs.dependi"]
+why = "Deprecated on Open VSX; continued by its authors as Dependi."
+
+[extensions."usernamehw.errorlens"]
+name = "Error Lens"
+category = "rust"
+why = """
+Shows diagnostics inline at the end of the affected line, so rust-analyzer
+and clippy findings are visible without hovering. Not Rust-specific."""
+
+# =============================================================================
 # Debugging
 # =============================================================================
 
@@ -354,9 +433,9 @@ why = "Replaced by the standard CMake Tools extension maintained by ms-vscode."
 name = "CodeLLDB"
 category = "debug"
 why = """
-LLDB debugger integration for native/local C/C++ debugging (self-contained,
-ships its own LLDB). Does not replace
-GDB; useful for local projects where LLDB fits."""
+LLDB debugger integration for native/local C/C++ and Rust debugging
+(self-contained, ships its own LLDB; readable Rust strings, Vec, enums).
+Does not replace GDB; useful for local projects where LLDB fits."""
 
 [extensions."eclipse-cdt.cdt-gdb-vscode"]
 name = "CDT GDB Debug Adapter"
