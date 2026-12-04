@@ -132,6 +132,13 @@ pub enum Command {
         #[command(flatten)]
         confirm: ConfirmArgs,
     },
+    /// Print install commands for the native packages of the installed
+    /// (or the given) extensions; run them with
+    /// `eval "$(codium-setup system-packages)"`
+    SystemPackages {
+        #[arg(value_name = "ID")]
+        ids: Vec<String>,
+    },
     /// Inspect and validate the catalog
     #[command(subcommand)]
     Catalog(CatalogCommand),

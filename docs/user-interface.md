@@ -123,12 +123,19 @@ codium-setup bundle list
 codium-setup bundle show <bundle>
 codium-setup bundle apply <bundle>... [--with-optional | --with <id>...]
 codium-setup update [<id>...]        # default: all
+codium-setup system-packages [<id>...] # install commands for native packages
+                                     # (default: installed extensions)
 codium-setup catalog check [--verify] # validate catalog (--verify: ids exist on Open VSX)
 codium-setup catalog path            # which catalog is in effect, and why
 codium-setup catalog default         # print the embedded default catalog
 codium-setup catalog export          # installed → TOML snippet
 codium-setup config show             # effective configuration and sources
 ```
+
+`system-packages` writes only the install commands to stdout (one line per
+package source, e.g. `sudo dnf install …`); hints go to stderr. Run them
+with `eval "$(codium-setup system-packages)"` or
+`codium-setup system-packages | sh`.
 
 Global options: `--config <path>`, `--no-config`, `--catalog <path>`,
 `--codium <cmd>`, `--extensions-dir <dir>`, `--offline` / `--online`,

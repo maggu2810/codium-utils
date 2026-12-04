@@ -67,6 +67,10 @@ pub struct RawExtension {
     /// Native packages needed: `<os>.<distribution or package manager> = [..]`.
     #[serde(default)]
     pub system_packages: IndexMap<String, IndexMap<String, Vec<String>>>,
+    /// Recommended `settings.json` entries (key → JSON value), shown as a
+    /// snippet to paste into the user settings.
+    #[serde(default)]
+    pub settings: IndexMap<String, serde_json::Value>,
     /// Install the pre-release channel.
     #[serde(default)]
     pub pre_release: bool,

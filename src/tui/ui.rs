@@ -340,6 +340,12 @@ fn render_extension_detail(
             if let Some(n) = &e.notes {
                 paragraph_lines(&mut lines, "Notes", n);
             }
+            let settings = e.settings_snippet();
+            if !settings.is_empty() {
+                lines.push(Line::default());
+                lines.push(Line::from(label("Recommended settings (settings.json)")));
+                lines.extend(settings.into_iter().map(|l| Line::from(l).cyan()));
+            }
         }
     }
     lines.push(Line::default());

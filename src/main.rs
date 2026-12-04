@@ -31,6 +31,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Some(Command::Replace { ids, confirm }) => commands::replace(&ctx, ids, *confirm),
         Some(Command::Update { ids, confirm }) => commands::update(&ctx, ids, *confirm),
         Some(Command::Bundle(cmd)) => commands::bundle(&ctx, cmd),
+        Some(Command::SystemPackages { ids }) => commands::system_packages(&ctx, ids),
         Some(Command::Catalog(cmd)) => commands::catalog_cmd(&ctx, cmd),
         Some(Command::Config(cmd)) => commands::config_cmd(&ctx, cmd),
     }

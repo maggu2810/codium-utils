@@ -13,6 +13,7 @@ One file per decision: `NNNN-short-title.md`. Status is one of
 | [0006](0006-plan-apply-model.md) | All changes go through plan → confirm → apply | Accepted |
 | [0007](0007-config-and-catalog-resolution.md) | Configuration file and catalog resolution | Accepted |
 | [0008](0008-license.md) | License: `MIT OR Apache-2.0` | Accepted |
+| [0009](0009-settings-and-system-packages-as-hints.md) | Settings and system packages are shown, not applied | Accepted |
 
 ## Template
 

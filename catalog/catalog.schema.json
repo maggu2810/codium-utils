@@ -113,6 +113,12 @@
           },
           "type": "array"
         },
+        "settings": {
+          "additionalProperties": true,
+          "default": {},
+          "description": "Recommended `settings.json` entries (key → JSON value), shown as a\nsnippet to paste into the user settings.",
+          "type": "object"
+        },
         "status": {
           "$ref": "#/$defs/RawStatus"
         },

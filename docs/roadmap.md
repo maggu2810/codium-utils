@@ -43,9 +43,18 @@ reproduces what the old script did.
 - JSON Schema for editor support (`catalog/catalog.schema.json`, kept up
   to date by a test; `catalog schema` prints it).
 
+## M5 — Setup hints (done 2026-12-04)
+
+- Catalog field `settings` (recommended `settings.json` entries), shown as
+  a snippet in `show` and the TUI detail pane.
+- `system-packages` command: install commands for the native packages of
+  the installed extensions
+  ([ADR 0009](decisions/0009-settings-and-system-packages-as-hints.md)).
+
 ## Later / ideas
 
 - Editing the catalog from the TUI (explicitly not wanted for now).
 - Install VSCodium itself (repo setup per distro).
-- Manage a few `settings.json` keys per bundle.
+- Write the recommended `settings` into `settings.json` (JSONC with
+  comments; needs a comment-preserving editor). Not wanted for now.
 - Check presence of `system_packages` (`rpm -q` / `dpkg -s`).

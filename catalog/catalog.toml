@@ -101,8 +101,10 @@ removes = [
 name = "Shell"
 description = "Static analysis for shell scripts."
 extensions = [
-  "timonwong.shellcheck",
   "mads-hartmann.bash-ide-vscode",
+]
+optional = [
+  "timonwong.shellcheck",
 ]
 
 [bundles.yocto]
@@ -224,9 +226,9 @@ references, rename, clang-tidy integration, and formatting. Suitable for
 native and cross-compiled Yocto code. It is intentionally the only C/C++
 language-server integration."""
 notes = """
-clangd needs compile_commands.json. For CMake projects configure with
--DCMAKE_EXPORT_COMPILE_COMMANDS=ON or set
-"cmake.exportCompileCommandsFile": true for CMake Tools."""
+clangd needs compile_commands.json. CMake Tools exports it by default
+("cmake.exportCompileCommandsFile"); without CMake Tools configure with
+-DCMAKE_EXPORT_COMPILE_COMMANDS=ON."""
 [extensions."llvm-vs-code-extensions.vscode-clangd".system_packages]
 linux.fedora = ["clang-tools-extra"]
 linux.debian = ["clangd"]
@@ -446,8 +448,12 @@ why = """
 Static analysis for shell scripts and shell fragments in BitBake recipes,
 classes, configuration scripts, and development tooling."""
 notes = """
-Bundles ShellCheck binaries for common platforms; a system ShellCheck is
-only needed to use a different version (setting "shellcheck.executablePath")."""
+Optional: Bash IDE already runs ShellCheck (system package) with quick
+fixes. This extension bundles its own ShellCheck binaries and adds
+lint-on-type and workspace-wide linting. Used together with Bash IDE, every
+finding is reported twice unless Bash IDE's ShellCheck is turned off (see
+the recommended setting)."""
+settings = { "bashIde.shellcheckPath" = "" }
 
 [extensions."mads-hartmann.bash-ide-vscode"]
 name = "Bash IDE"
@@ -457,19 +463,16 @@ why = """
 Language support for shell scripts: completion, go to definition, find
 references, document symbols, hover documentation, and formatting via shfmt."""
 notes = """
-Also runs ShellCheck when a "shellcheck" binary is on the PATH. Together with
-the ShellCheck extension this reports every finding twice; then set
-"bashIde.shellcheckPath": "" in the user settings (Ctrl+Shift+P >
-"Preferences: Open User Settings (JSON)", file
-~/.config/VSCodium/User/settings.json).
+Linting runs the system "shellcheck" (quick fixes: apply fix, disable rule).
 Formatting needs shfmt on the PATH. Fedora has no package; use
 "go install mvdan.cc/sh/v3/cmd/shfmt@latest" or a release binary from
 https://github.com/mvdan/sh/releases.
 The explainshell lookup is off by default ("bashIde.explainshellEndpoint")."""
 [extensions."mads-hartmann.bash-ide-vscode".system_packages]
-linux.debian = ["shfmt"]
-linux.arch = ["shfmt"]
-macos.brew = ["shfmt"]
+linux.fedora = ["ShellCheck"]
+linux.debian = ["shellcheck", "shfmt"]
+linux.arch = ["shellcheck", "shfmt"]
+macos.brew = ["shellcheck", "shfmt"]
 
 # =============================================================================
 # Git

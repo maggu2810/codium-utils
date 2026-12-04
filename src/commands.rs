@@ -435,6 +435,7 @@ pub fn show(ctx: &Context, id: &str) -> Result<ExitCode> {
                 block("Notes", n);
             }
             print_system_packages(ctx, &[e]);
+            print_settings(ctx, e);
         }
     }
     if let Some(market) = ctx.market() {
@@ -472,26 +473,52 @@ pub fn show(ctx: &Context, id: &str) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Prints the native packages the given extensions need on this platform.
-fn print_system_packages(ctx: &Context, entries: &[&catalog::Extension]) {
-    let mut by_source: IndexMap<&str, Vec<String>> = IndexMap::new();
-    for e in entries {
-        for (source, pkgs) in ctx.platform.select(&e.system_packages) {
-            let list = by_source.entry(source).or_default();
-            for p in pkgs {
-                if !list.contains(p) {
-                    list.push(p.clone());
+/// Native packages of several extensions on one platform.
+struct PackageSummary<'a> {
+    /// Package source (distribution id or package manager) → packages,
+    /// without duplicates.
+    by_source: IndexMap<&'a str, Vec<String>>,
+    /// Extensions with `system_packages`, but none for this platform.
+    unknown_for_platform: Vec<&'a str>,
+}
+
+impl<'a> PackageSummary<'a> {
+    fn collect(platform: &Platform, entries: &[&'a catalog::Extension]) -> Self {
+        let mut by_source: IndexMap<&str, Vec<String>> = IndexMap::new();
+        for e in entries {
+            for (source, pkgs) in platform.select(&e.system_packages) {
+                let list = by_source.entry(source).or_default();
+                for p in pkgs {
+                    if !list.contains(p) {
+                        list.push(p.clone());
+                    }
                 }
             }
         }
+        let unknown_for_platform = entries
+            .iter()
+            .filter(|e| {
+                !e.system_packages.is_empty() && platform.select(&e.system_packages).is_empty()
+            })
+            .map(|e| e.id.as_str())
+            .collect();
+        Self {
+            by_source,
+            unknown_for_platform,
+        }
     }
-    let unknown_for_platform: Vec<&str> = entries
-        .iter()
-        .filter(|e| {
-            !e.system_packages.is_empty() && ctx.platform.select(&e.system_packages).is_empty()
-        })
-        .map(|e| e.id.as_str())
-        .collect();
+
+    fn is_empty(&self) -> bool {
+        self.by_source.is_empty() && self.unknown_for_platform.is_empty()
+    }
+}
+
+/// Prints the native packages the given extensions need on this platform.
+fn print_system_packages(ctx: &Context, entries: &[&catalog::Extension]) {
+    let PackageSummary {
+        by_source,
+        unknown_for_platform,
+    } = PackageSummary::collect(&ctx.platform, entries);
     if by_source.is_empty() && unknown_for_platform.is_empty() {
         return;
     }
@@ -514,6 +541,63 @@ fn print_system_packages(ctx: &Context, entries: &[&catalog::Extension]) {
             ))
         );
     }
+}
+
+/// Prints the recommended `settings.json` entries of an extension.
+fn print_settings(ctx: &Context, e: &catalog::Extension) {
+    let lines = e.settings_snippet();
+    if lines.is_empty() {
+        return;
+    }
+    println!(
+        "{}",
+        ctx.style
+            .bold("Recommended settings (paste into settings.json):")
+    );
+    for l in lines {
+        println!("  {l}");
+    }
+}
+
+/// `system-packages`: install commands for the native packages of the
+/// installed (or the given) extensions. Only commands go to stdout, so the
+/// output can be run with `eval "$(codium-setup system-packages)"`.
+pub fn system_packages(ctx: &Context, ids: &[String]) -> Result<ExitCode> {
+    let catalog = ctx.catalog()?;
+    let selected: Vec<ExtensionId> = if ids.is_empty() {
+        let backend = ctx.backend();
+        let inv = ctx.inventory(&backend)?;
+        inv.iter().map(|(id, _)| id.clone()).collect()
+    } else {
+        ids.iter()
+            .map(|s| ExtensionId::parse(s))
+            .collect::<Result<_, _>>()?
+    };
+    let entries: Vec<&catalog::Extension> = selected
+        .iter()
+        .filter_map(|id| catalog.extension(id))
+        .collect();
+    let summary = PackageSummary::collect(&ctx.platform, &entries);
+    if summary.is_empty() {
+        eprintln!(
+            "No system packages known for these extensions on {}.",
+            ctx.platform.describe()
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    for (source, pkgs) in &summary.by_source {
+        match platform::install_command(source, pkgs) {
+            Some(cmd) => println!("{cmd}"),
+            None => eprintln!("{source}: {} (no known install command)", pkgs.join(" ")),
+        }
+    }
+    for id in &summary.unknown_for_platform {
+        eprintln!(
+            "{id}: needs native packages, none known for {}",
+            ctx.platform.describe()
+        );
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 // ---------------------------------------------------------------------------

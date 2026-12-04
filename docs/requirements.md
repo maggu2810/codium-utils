@@ -20,7 +20,8 @@ Status: **agreed** (2026-12-03).
 
 - Installing VSCodium itself (repository setup, `dnf install codium`).
   Documented in [migration.md](migration.md), may come later.
-- Managing `settings.json`, keybindings, or profiles.
+- Managing `settings.json`, keybindings, or profiles (recommended
+  settings are only *shown* as a snippet).
 - Installing operating-system packages (the tool only *shows* the
   `dnf`/`apt` packages an extension needs).
 - Editing the catalog from within the application; it is edited by hand
@@ -73,6 +74,10 @@ Status: **agreed** (2026-12-03).
   referenced id/bundle exists, no replacement cycles, no bundle cycles.
 - **F14** Show the native packages an extension needs for the current
   OS / distribution (`system_packages`), also after applying a bundle.
+  `system-packages` prints the install commands for all installed
+  extensions, ready for `eval` ([ADR 0009](decisions/0009-settings-and-system-packages-as-hints.md)).
+- **F14a** Show recommended `settings.json` entries of an extension
+  (`settings`) as a snippet to paste.
 - **F15** Export the currently installed extensions as a list / bundle
   snippet (helps maintaining the catalog).
 

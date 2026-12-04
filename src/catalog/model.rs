@@ -37,6 +37,8 @@ pub struct Extension {
     pub replaced_by: Vec<ExtensionId>,
     pub conflicts_with: Vec<ExtensionId>,
     pub system_packages: SystemPackages,
+    /// Recommended `settings.json` entries.
+    pub settings: IndexMap<String, serde_json::Value>,
     pub pre_release: bool,
     pub version: Option<String>,
     pub tags: Vec<String>,
@@ -49,6 +51,19 @@ impl Extension {
 
     pub fn is_deprecated(&self) -> bool {
         self.status == Status::Deprecated
+    }
+
+    /// `settings` as lines of a JSON object body, ready to paste into
+    /// `settings.json` (each line ends with a comma).
+    pub fn settings_snippet(&self) -> Vec<String> {
+        self.settings
+            .iter()
+            .map(|(k, v)| {
+                let key = serde_json::to_string(k).unwrap_or_default();
+                let value = serde_json::to_string(v).unwrap_or_default();
+                format!("{key}: {value},")
+            })
+            .collect()
     }
 }
 

@@ -126,6 +126,7 @@ pub fn build(raw: RawCatalog) -> (Option<Catalog>, Vec<Diagnostic>) {
                 replaced_by,
                 conflicts_with,
                 system_packages: SystemPackages(ext.system_packages),
+                settings: ext.settings,
                 pre_release: ext.pre_release,
                 version: ext.version,
                 tags: ext.tags,
@@ -310,6 +311,34 @@ mod tests {
         let cat = cat.unwrap();
         let old = ExtensionId::parse("a.old").unwrap();
         assert!(cat.extension(&old).unwrap().is_deprecated());
+    }
+
+    #[test]
+    fn settings_snippet_is_json() {
+        let text = r#"
+            [categories.c]
+            name = "C"
+            [extensions."a.one"]
+            category = "c"
+            settings = { "x.path" = "", "x.flag" = true, "x.list" = ["a", 1] }
+            [bundles.b]
+            name = "B"
+            extensions = ["a.one"]
+        "#;
+        let (cat, d) = build(raw::parse(text).unwrap());
+        assert!(d.is_empty(), "{d:#?}");
+        let cat = cat.unwrap();
+        let e = cat
+            .extension(&ExtensionId::parse("a.one").unwrap())
+            .unwrap();
+        assert_eq!(
+            e.settings_snippet(),
+            [
+                r#""x.path": "","#,
+                r#""x.flag": true,"#,
+                r#""x.list": ["a",1],"#
+            ]
+        );
     }
 
     #[test]

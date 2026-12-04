@@ -75,6 +75,7 @@ why         = "Replaced by the official LLVM clangd extension."
 | `replaced_by` | array of ids | no | Successors; only allowed with `deprecated`, and each successor must be `active`. Empty + `deprecated` = "just remove". |
 | `conflicts_with` | array of ids | no | Should not be installed together (shown as warning). |
 | `system_packages` | table, see below | no | Native packages the extension needs. |
+| `settings` | table, see below | no | Recommended `settings.json` entries. |
 | `pre_release` | bool | no | Install the pre-release channel. |
 | `version` | string | no | Pin to this version (rare; default: latest). |
 | `tags` | array of strings | no | Free tags for search/filter. |
@@ -99,9 +100,32 @@ Rationale: on Linux the package *name* depends on the distribution, and
 `debian`. On macOS and Windows the name depends on the package manager,
 not on the OS version.
 
-The tool shows the packages for the current system in the detail pane and
-after installing a bundle. Checking whether they are installed
-(`rpm -q`, `dpkg -s`, …) is a later idea ([roadmap.md](roadmap.md)).
+The tool never installs them; it shows the packages for the current
+system in the detail pane, after installing a bundle, and as ready-to-run
+commands with `codium-setup system-packages`
+([ADR 0009](decisions/0009-settings-and-system-packages-as-hints.md)).
+Checking whether they are installed (`rpm -q`, `dpkg -s`, …) is a later
+idea ([roadmap.md](roadmap.md)).
+
+### `settings`
+
+Recommended entries for the user `settings.json`, keyed by the setting
+name; values are any TOML value and are converted to JSON.
+
+```toml
+[extensions."timonwong.shellcheck"]
+category = "shell"
+settings = { "bashIde.shellcheckPath" = "" }
+```
+
+`show` and the TUI detail pane print them as lines to paste into
+`settings.json` (Ctrl+Shift+P → "Preferences: Open User Settings (JSON)"):
+
+```json
+"bashIde.shellcheckPath": "",
+```
+
+The tool does not write `settings.json` (see ADR 0009).
 
 ## Bundles
 
