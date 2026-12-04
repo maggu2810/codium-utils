@@ -69,3 +69,14 @@ are unmaintained.
 | M2 | Standalone `.puml` / `.mmd` support at least optional | `jebbs.plantuml` stays mandatory; `mermaidchart.vscode-mermaid-chart` optional in `markdown` |
 | M3 | Offer, with a clearly visible PlantUML caveat | `zaaack.markdown-editor` optional in `markdown` with the new catalog field `warning` (shown highlighted in `show`, TUI details, bundle member lists, and as `WARNING` in the plan) |
 | M4 | Not added | Code Spell Checker already covers spelling; Harper would add grammar hints but duplicates spelling diagnostics. Can be added later as optional if wanted. |
+
+### Shell (2026-12-04)
+
+| Need | Current choice | Alternatives checked | Verdict |
+|---|---|---|---|
+| Linting | `timonwong.shellcheck` (0.48.5, 2026-12, bundles binaries) | Bash IDE's built-in ShellCheck integration (uses a system `shellcheck`, offers fix and "disable rule" quick fixes) | Keep for now; open question below. |
+| Language support (completion, navigation, symbols, hover) | none | `mads-hartmann.bash-ide-vscode` (bash-lsp/bash-language-server, MIT, 1.43.2 from 2026-09, 215 k) | **Added**, mandatory in `shell` (user decision 2026-12-04). |
+| Formatting (shfmt) | none | Bash IDE (uses `shfmt` on the PATH), `foxundermoon.shell-format` (downloads shfmt at runtime), `mkhl.shfmt` | Use Bash IDE; no separate formatter extension. `shfmt` listed as system package (Fedora has none). |
+
+Caveat: with both extensions and a system `shellcheck`, every finding is
+reported twice (`"bashIde.shellcheckPath": ""` avoids it).

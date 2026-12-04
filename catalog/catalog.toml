@@ -102,6 +102,7 @@ name = "Shell"
 description = "Static analysis for shell scripts."
 extensions = [
   "timonwong.shellcheck",
+  "mads-hartmann.bash-ide-vscode",
 ]
 
 [bundles.yocto]
@@ -447,6 +448,28 @@ classes, configuration scripts, and development tooling."""
 notes = """
 Bundles ShellCheck binaries for common platforms; a system ShellCheck is
 only needed to use a different version (setting "shellcheck.executablePath")."""
+
+[extensions."mads-hartmann.bash-ide-vscode"]
+name = "Bash IDE"
+category = "shell"
+description = "Client of bash-language-server (bash-lsp)."
+why = """
+Language support for shell scripts: completion, go to definition, find
+references, document symbols, hover documentation, and formatting via shfmt."""
+notes = """
+Also runs ShellCheck when a "shellcheck" binary is on the PATH. Together with
+the ShellCheck extension this reports every finding twice; then set
+"bashIde.shellcheckPath": "" in the user settings (Ctrl+Shift+P >
+"Preferences: Open User Settings (JSON)", file
+~/.config/VSCodium/User/settings.json).
+Formatting needs shfmt on the PATH. Fedora has no package; use
+"go install mvdan.cc/sh/v3/cmd/shfmt@latest" or a release binary from
+https://github.com/mvdan/sh/releases.
+The explainshell lookup is off by default ("bashIde.explainshellEndpoint")."""
+[extensions."mads-hartmann.bash-ide-vscode".system_packages]
+linux.debian = ["shfmt"]
+linux.arch = ["shfmt"]
+macos.brew = ["shfmt"]
 
 # =============================================================================
 # Git
