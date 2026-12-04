@@ -36,9 +36,10 @@ Status markers (also distinguishable without colour):
 | `+` / `-` / `⇄` / `↻` | pending install / remove / replace / update |
 | `↑` | newer version on Open VSX (version column shows `old→new`) |
 
-The Bundles view uses the same markers: a member shows `↑` instead of
-`✓` when an update is available, and a fully installed bundle shows `↑`
-when any of its members can be updated.
+Every extension list (Installed, Catalog, bundle members, search results)
+renders its rows with the same code, so markers, warning and deprecation
+hints and the version column look identical everywhere. A fully installed
+bundle shows `↑` when any of its members can be updated.
 
 ### Views
 

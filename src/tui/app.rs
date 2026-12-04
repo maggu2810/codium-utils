@@ -171,7 +171,8 @@ pub enum WorkerMsg {
     SearchResults(Result<Vec<ExtensionInfo>, String>),
 }
 
-/// One row of the Installed / Catalog views.
+/// One extension as shown in any extension list (Installed, Catalog,
+/// bundle members, search results).
 #[derive(Debug, Clone)]
 pub struct Item {
     pub id: ExtensionId,
@@ -326,20 +327,29 @@ impl App {
                             || e.category.contains(&needle)
                     })
             })
-            .map(|r| Item {
-                name: r.display_name().to_owned(),
-                category: r.entry.map_or_else(String::new, |e| {
-                    self.catalog.category_name(&e.category).to_owned()
-                }),
-                replaced_by: r.entry.map(|e| e.replaced_by.clone()).unwrap_or_default(),
-                latest: self.latest_if_newer(&r.id).map(str::to_owned),
-                warned: r.entry.is_some_and(|e| e.warning.is_some()),
-                mark: self.marks.get(&r.id).copied(),
-                id: r.id,
-                version: r.version,
-                state: r.state,
-            })
+            .map(|r| self.item(r))
             .collect()
+    }
+
+    /// Display data of one extension; shared by every extension list.
+    pub fn item_for(&self, id: &ExtensionId) -> Item {
+        self.item(inventory::row(&self.catalog, &self.inventory, id))
+    }
+
+    fn item(&self, r: inventory::Row<'_>) -> Item {
+        Item {
+            name: r.display_name().to_owned(),
+            category: r.entry.map_or_else(String::new, |e| {
+                self.catalog.category_name(&e.category).to_owned()
+            }),
+            replaced_by: r.entry.map(|e| e.replaced_by.clone()).unwrap_or_default(),
+            latest: self.latest_if_newer(&r.id).map(str::to_owned),
+            warned: r.entry.is_some_and(|e| e.warning.is_some()),
+            mark: self.marks.get(&r.id).copied(),
+            id: r.id,
+            version: r.version,
+            state: r.state,
+        }
     }
 
     pub fn bundle_keys(&self) -> Vec<String> {

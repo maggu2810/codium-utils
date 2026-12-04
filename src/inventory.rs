@@ -90,7 +90,8 @@ pub fn state(catalog: &Catalog, inventory: &Inventory, id: &ExtensionId) -> Stat
     }
 }
 
-fn row<'a>(catalog: &'a Catalog, inventory: &Inventory, id: &ExtensionId) -> Row<'a> {
+/// Row for a single extension, installed or not.
+pub fn row<'a>(catalog: &'a Catalog, inventory: &Inventory, id: &ExtensionId) -> Row<'a> {
     Row {
         id: id.clone(),
         version: inventory.version(id).map(str::to_owned),

@@ -189,33 +189,40 @@ fn version_width(items: &[Item]) -> u16 {
 }
 
 fn item_row(item: &Item) -> Row<'static> {
-    let (marker, style) = match item.mark {
-        Some(m) => (m.marker().to_owned(), Style::new().magenta().bold()),
-        None if item.latest.is_some() && item.state != State::Deprecated => {
-            ("↑".to_owned(), Style::new().cyan())
-        }
-        None => (item.state.marker().to_owned(), state_style(item.state)),
-    };
+    Row::new([marker_cell(item), name_cell(item), version_cell(item)])
+}
+
+/// Status marker of an extension: pending mark, update, or state.
+fn marker_cell(item: &Item) -> Cell<'static> {
+    match item.mark {
+        Some(m) => Cell::from(m.marker()).magenta().bold(),
+        None if item.latest.is_some() && item.state != State::Deprecated => Cell::from("↑").cyan(),
+        None => Cell::from(item.state.marker()).style(state_style(item.state)),
+    }
+}
+
+/// Extension id with deprecation and warning hints.
+fn name_cell(item: &Item) -> Cell<'static> {
     let mut name = item.id.to_string();
     if item.state == State::Deprecated && !item.replaced_by.is_empty() {
         name.push_str(" →R");
     }
-    let name_cell = if item.warned {
+    if item.warned {
         Cell::from(format!("{name} ⚠")).red()
     } else if item.state == State::Deprecated {
         Cell::from(name).yellow()
     } else {
         Cell::from(name)
-    };
-    Row::new([
-        Cell::from(marker).style(style),
-        name_cell,
-        if item.latest.is_some() {
-            Cell::from(version_text(item)).cyan()
-        } else {
-            Cell::from(version_text(item)).dim()
-        },
-    ])
+    }
+}
+
+/// Installed version, `old→new` when an update is available.
+fn version_cell(item: &Item) -> Cell<'static> {
+    if item.latest.is_some() {
+        Cell::from(version_text(item)).cyan()
+    } else {
+        Cell::from(version_text(item)).dim()
+    }
 }
 
 fn label(text: &str) -> Span<'static> {
@@ -436,34 +443,22 @@ fn render_bundle_detail(frame: &mut Frame<'_>, area: Rect, app: &mut App, focuse
     .areas(inner);
     frame.render_widget(Paragraph::new(desc_lines).wrap(Wrap { trim: false }), desc);
 
+    let items: Vec<Item> = resolved.members.keys().map(|id| app.item_for(id)).collect();
     let rows: Vec<Row<'_>> = resolved
         .members
         .iter()
-        .map(|(id, m)| {
-            let installed = app.inventory.is_installed(id);
+        .zip(&items)
+        .map(|((id, m), item)| {
             let check = match m {
                 Membership::Mandatory => "[x]",
                 Membership::Optional if selection.is_some_and(|s| s.contains(id)) => "[x]",
                 Membership::Optional => "[ ]",
             };
-            let warned = app
-                .catalog
-                .extension(id)
-                .is_some_and(|e| e.warning.is_some());
             Row::new([
                 Cell::from(check),
-                if !installed {
-                    Cell::from(" ")
-                } else if app.latest_if_newer(id).is_some() {
-                    Cell::from("↑").cyan()
-                } else {
-                    Cell::from("✓").green()
-                },
-                if warned {
-                    Cell::from(format!("{id} ⚠")).red()
-                } else {
-                    Cell::from(id.to_string())
-                },
+                marker_cell(item),
+                name_cell(item),
+                version_cell(item),
                 Cell::from(match m {
                     Membership::Mandatory => "",
                     Membership::Optional => "opt",
@@ -478,6 +473,7 @@ fn render_bundle_detail(frame: &mut Frame<'_>, area: Rect, app: &mut App, focuse
             Constraint::Length(3),
             Constraint::Length(1),
             Constraint::Min(10),
+            Constraint::Length(version_width(&items)),
             Constraint::Length(3),
         ],
     )
@@ -760,22 +756,23 @@ fn render_search(frame: &mut Frame<'_>, app: &mut App) {
         area.height.saturating_sub(2),
         "Search Open VSX",
     );
-    // Per-result flags, computed before borrowing the search state mutably.
-    let flags: Vec<(bool, bool, bool)> = match &app.mode {
+    // Display data per result, computed before borrowing the search state
+    // mutably; `None` for ids that cannot be parsed.
+    let items: Vec<Option<Item>> = match &app.mode {
         Mode::Search(s) => s
             .results
             .iter()
-            .map(|info| match info.extension_id() {
-                Some(id) => (
-                    app.inventory.is_installed(&id),
-                    app.marks.contains_key(&id),
-                    app.catalog.extension(&id).is_some(),
-                ),
-                None => (false, false, false),
-            })
+            .map(|info| info.extension_id().map(|id| app.item_for(&id)))
             .collect(),
         _ => return,
     };
+    let in_catalog: Vec<bool> = items
+        .iter()
+        .map(|i| {
+            i.as_ref()
+                .is_some_and(|i| app.catalog.extension(&i.id).is_some())
+        })
+        .collect();
     let Mode::Search(s) = &mut app.mode else {
         return;
     };
@@ -808,15 +805,9 @@ fn render_search(frame: &mut Frame<'_>, app: &mut App) {
     let rows: Vec<Row<'_>> = s
         .results
         .iter()
-        .zip(&flags)
-        .map(|(info, &(installed, marked, in_catalog))| {
-            let marker = if marked {
-                Cell::from("+").magenta().bold()
-            } else if installed {
-                Cell::from("✓").green()
-            } else {
-                Cell::from(" ")
-            };
+        .zip(items.iter().zip(in_catalog))
+        .map(|(info, (item, in_catalog))| {
+            let marker = item.as_ref().map_or_else(|| Cell::from(" "), marker_cell);
             let mut text = info.display_name.clone().unwrap_or_default();
             if let Some(d) = &info.description {
                 if !text.is_empty() {
