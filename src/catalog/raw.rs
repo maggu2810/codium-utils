@@ -64,9 +64,11 @@ pub struct RawExtension {
     /// Extensions that should not be installed together with this one.
     #[serde(default)]
     pub conflicts_with: Vec<String>,
-    /// Native packages needed: `<os>.<distribution or package manager> = [..]`.
+    /// Packages needed: `<os>.<distribution or package manager> = [..]`
+    /// (native packages), or a table with `native` and user-level
+    /// installers (`go`, `cargo`, `pipx`).
     #[serde(default)]
-    pub system_packages: IndexMap<String, IndexMap<String, Vec<String>>>,
+    pub system_packages: IndexMap<String, IndexMap<String, RawPackages>>,
     /// Recommended `settings.json` entries (key → JSON value), shown as a
     /// snippet to paste into the user settings.
     #[serde(default)]
@@ -79,6 +81,17 @@ pub struct RawExtension {
     /// Free tags for search and filtering.
     #[serde(default)]
     pub tags: Vec<String>,
+}
+
+/// Packages for one distribution or package manager.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum RawPackages {
+    /// Native packages only.
+    Native(Vec<String>),
+    /// `native` packages plus packages of user-level installers
+    /// (`go`, `cargo`, `pipx`), e.g. when the distribution has no package.
+    Sources(IndexMap<String, Vec<String>>),
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

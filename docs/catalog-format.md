@@ -94,6 +94,25 @@ known entries are written; a missing entry means "unknown", not "none".
 | `macos` | package manager: `brew`, `port` | — (all listed are shown) |
 | `windows` | package manager: `winget`, `choco`, `scoop` | — (all listed are shown) |
 
+The value is either a list of native packages, or a table with the native
+packages under `native` plus packages of user-level installers that run
+without `sudo` — for tools a distribution does not package:
+
+```toml
+[extensions."mads-hartmann.bash-ide-vscode".system_packages]
+linux.fedora = { native = ["ShellCheck", "golang"], go = ["mvdan.cc/sh/v3/cmd/shfmt@latest"] }
+linux.debian = ["shellcheck", "shfmt"]
+```
+
+| Installer | Command (no `sudo`) |
+|---|---|
+| `go` | `go install <pkg>` (one line per package) |
+| `cargo` | `cargo install <pkgs>` |
+| `pipx` | `pipx install <pkgs>` |
+
+Native commands are printed first, so they can provide the installer
+itself (`golang` above). An unknown installer key is an error.
+
 Rationale: on Linux the package *name* depends on the distribution, and
 `ID_LIKE` gives a natural fallback (Ubuntu → `debian`, Rocky → `rhel`,
 `fedora`), so an `ubuntu` entry is only needed where it differs from
@@ -196,6 +215,8 @@ Errors:
 - A bundle must not install (`extensions`/`optional`) a `deprecated`
   extension.
 - Ids are lower-case `publisher.name`.
+- Unknown user-level installer in `system_packages` (known: `native`,
+  `go`, `cargo`, `pipx`).
 
 Warnings:
 

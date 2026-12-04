@@ -464,12 +464,12 @@ Language support for shell scripts: completion, go to definition, find
 references, document symbols, hover documentation, and formatting via shfmt."""
 notes = """
 Linting runs the system "shellcheck" (quick fixes: apply fix, disable rule).
-Formatting needs shfmt on the PATH. Fedora has no package; use
-"go install mvdan.cc/sh/v3/cmd/shfmt@latest" or a release binary from
-https://github.com/mvdan/sh/releases.
+Formatting needs shfmt on the PATH. Fedora has no package, so it is built
+with "go install" into ~/go/bin (add that directory to the PATH, or set
+"bashIde.shfmt.path").
 The explainshell lookup is off by default ("bashIde.explainshellEndpoint")."""
 [extensions."mads-hartmann.bash-ide-vscode".system_packages]
-linux.fedora = ["ShellCheck"]
+linux.fedora = { native = ["ShellCheck", "golang"], go = ["mvdan.cc/sh/v3/cmd/shfmt@latest"] }
 linux.debian = ["shellcheck", "shfmt"]
 linux.arch = ["shellcheck", "shfmt"]
 macos.brew = ["shellcheck", "shfmt"]

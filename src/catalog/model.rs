@@ -67,9 +67,30 @@ impl Extension {
     }
 }
 
-/// Native packages: operating system → (distribution id | package manager) → packages.
+/// Packages: operating system → (distribution id | package manager) → packages.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SystemPackages(pub IndexMap<String, IndexMap<String, Vec<String>>>);
+pub struct SystemPackages(pub IndexMap<String, IndexMap<String, Packages>>);
+
+/// User-level installers usable besides the native package manager.
+pub const USER_INSTALLERS: &[&str] = &["go", "cargo", "pipx"];
+
+/// Packages for one distribution or package manager.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Packages {
+    /// Packages of the native package manager (installed with `sudo`).
+    pub native: Vec<String>,
+    /// User-level installer (one of [`USER_INSTALLERS`]) → packages.
+    pub user: IndexMap<String, Vec<String>>,
+}
+
+impl Packages {
+    pub fn native(packages: &[&str]) -> Self {
+        Self {
+            native: packages.iter().map(|&p| p.to_owned()).collect(),
+            user: IndexMap::new(),
+        }
+    }
+}
 
 impl SystemPackages {
     pub fn is_empty(&self) -> bool {

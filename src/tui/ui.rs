@@ -11,7 +11,7 @@ use crate::catalog::Membership;
 use crate::id::ExtensionId;
 use crate::inventory::State;
 use crate::plan::Action;
-use crate::platform;
+use crate::platform::InstallSet;
 
 const HIGHLIGHT: Style = Style::new().add_modifier(Modifier::REVERSED);
 
@@ -326,9 +326,9 @@ fn render_extension_detail(
                     .join(", ");
                 lines.push(Line::from(vec![label("Bundles"), Span::raw(list)]));
             }
-            for (source, pkgs) in app.platform.select(&e.system_packages) {
-                let text = platform::install_command(source, pkgs)
-                    .unwrap_or_else(|| format!("{source}: {}", pkgs.join(" ")));
+            let install = InstallSet::for_platform(&app.platform, &e.system_packages);
+            for cmd in install.commands() {
+                let (Ok(text) | Err(text)) = cmd;
                 lines.push(Line::from(vec![label("System"), Span::raw(text)]));
             }
             if let Some(d) = &e.description {

@@ -125,15 +125,11 @@
         "system_packages": {
           "additionalProperties": {
             "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
+              "$ref": "#/$defs/RawPackages"
             },
             "type": "object"
           },
-          "default": {},
-          "description": "Native packages needed: `<os>.<distribution or package manager> = [..]`.",
+          "description": "Packages needed: `<os>.<distribution or package manager> = [..]`\n(native packages), or a table with `native` and user-level\ninstallers (`go`, `cargo`, `pipx`).",
           "type": "object"
         },
         "tags": {
@@ -170,6 +166,28 @@
         "category"
       ],
       "type": "object"
+    },
+    "RawPackages": {
+      "anyOf": [
+        {
+          "description": "Native packages only.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "`native` packages plus packages of user-level installers\n(`go`, `cargo`, `pipx`), e.g. when the distribution has no package.",
+          "type": "object"
+        }
+      ],
+      "description": "Packages for one distribution or package manager."
     },
     "RawStatus": {
       "oneOf": [

@@ -4,7 +4,6 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::process::ExitCode;
 
 use anyhow::{Context as _, Result, bail};
-use indexmap::IndexMap;
 use serde::Serialize;
 
 use crate::apply::{self, Event};
@@ -16,7 +15,7 @@ use crate::id::ExtensionId;
 use crate::inventory::{self, Inventory, Row, State};
 use crate::marketplace::{self, OpenVsx};
 use crate::plan::{Intent, OptionalSelection, Plan, Planner};
-use crate::platform::{self, Platform};
+use crate::platform::{InstallSet, Platform};
 use crate::style::Style;
 
 /// Exit code for "some actions of the plan failed".
@@ -473,27 +472,18 @@ pub fn show(ctx: &Context, id: &str) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Native packages of several extensions on one platform.
+/// Packages of several extensions on one platform.
 struct PackageSummary<'a> {
-    /// Package source (distribution id or package manager) → packages,
-    /// without duplicates.
-    by_source: IndexMap<&'a str, Vec<String>>,
+    install: InstallSet,
     /// Extensions with `system_packages`, but none for this platform.
     unknown_for_platform: Vec<&'a str>,
 }
 
 impl<'a> PackageSummary<'a> {
     fn collect(platform: &Platform, entries: &[&'a catalog::Extension]) -> Self {
-        let mut by_source: IndexMap<&str, Vec<String>> = IndexMap::new();
+        let mut install = InstallSet::default();
         for e in entries {
-            for (source, pkgs) in platform.select(&e.system_packages) {
-                let list = by_source.entry(source).or_default();
-                for p in pkgs {
-                    if !list.contains(p) {
-                        list.push(p.clone());
-                    }
-                }
-            }
+            install.add_all(platform, &e.system_packages);
         }
         let unknown_for_platform = entries
             .iter()
@@ -503,23 +493,20 @@ impl<'a> PackageSummary<'a> {
             .map(|e| e.id.as_str())
             .collect();
         Self {
-            by_source,
+            install,
             unknown_for_platform,
         }
     }
 
     fn is_empty(&self) -> bool {
-        self.by_source.is_empty() && self.unknown_for_platform.is_empty()
+        self.install.is_empty() && self.unknown_for_platform.is_empty()
     }
 }
 
-/// Prints the native packages the given extensions need on this platform.
+/// Prints the packages the given extensions need on this platform.
 fn print_system_packages(ctx: &Context, entries: &[&catalog::Extension]) {
-    let PackageSummary {
-        by_source,
-        unknown_for_platform,
-    } = PackageSummary::collect(&ctx.platform, entries);
-    if by_source.is_empty() && unknown_for_platform.is_empty() {
+    let summary = PackageSummary::collect(&ctx.platform, entries);
+    if summary.is_empty() {
         return;
     }
     println!(
@@ -527,13 +514,12 @@ fn print_system_packages(ctx: &Context, entries: &[&catalog::Extension]) {
         ctx.style
             .bold(&format!("System packages ({}):", ctx.platform.describe()))
     );
-    for (source, pkgs) in &by_source {
-        match platform::install_command(source, pkgs) {
-            Some(cmd) => println!("  {cmd}"),
-            None => println!("  {source}: {}", pkgs.join(" ")),
+    for cmd in summary.install.commands() {
+        match cmd {
+            Ok(cmd) | Err(cmd) => println!("  {cmd}"),
         }
     }
-    for id in unknown_for_platform {
+    for id in summary.unknown_for_platform {
         println!(
             "  {}",
             ctx.style.dim(&format!(
@@ -585,10 +571,10 @@ pub fn system_packages(ctx: &Context, ids: &[String]) -> Result<ExitCode> {
         );
         return Ok(ExitCode::SUCCESS);
     }
-    for (source, pkgs) in &summary.by_source {
-        match platform::install_command(source, pkgs) {
-            Some(cmd) => println!("{cmd}"),
-            None => eprintln!("{source}: {} (no known install command)", pkgs.join(" ")),
+    for cmd in summary.install.commands() {
+        match cmd {
+            Ok(cmd) => println!("{cmd}"),
+            Err(what) => eprintln!("{what} (no known install command)"),
         }
     }
     for id in &summary.unknown_for_platform {

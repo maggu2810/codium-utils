@@ -1,6 +1,8 @@
 //! Detection of the current OS / distribution to select `system_packages`.
 
-use crate::catalog::SystemPackages;
+use indexmap::IndexMap;
+
+use crate::catalog::{Packages, SystemPackages};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Platform {
@@ -29,7 +31,7 @@ impl Platform {
     ///
     /// On Linux the first distribution id (`ID`, then `ID_LIKE`) with an
     /// entry wins. On other systems all package managers are returned.
-    pub fn select<'a>(&self, pkgs: &'a SystemPackages) -> Vec<(&'a str, &'a [String])> {
+    pub fn select<'a>(&self, pkgs: &'a SystemPackages) -> Vec<(&'a str, &'a Packages)> {
         let Some(by_source) = pkgs.0.get(&self.os) else {
             return Vec::new();
         };
@@ -37,13 +39,10 @@ impl Platform {
             self.distro_ids
                 .iter()
                 .find_map(|id| by_source.get_key_value(id))
-                .map(|(k, v)| vec![(k.as_str(), v.as_slice())])
+                .map(|(k, v)| vec![(k.as_str(), v)])
                 .unwrap_or_default()
         } else {
-            by_source
-                .iter()
-                .map(|(k, v)| (k.as_str(), v.as_slice()))
-                .collect()
+            by_source.iter().map(|(k, v)| (k.as_str(), v)).collect()
         }
     }
 
@@ -56,9 +55,82 @@ impl Platform {
     }
 }
 
-/// A copy-pasteable install command for packages of a distribution id or
-/// package manager, if the tool is known.
-pub fn install_command(source: &str, packages: &[String]) -> Option<String> {
+/// Packages of one or more extensions, merged and without duplicates;
+/// turns them into install commands.
+#[derive(Debug, Default)]
+pub struct InstallSet {
+    /// Distribution id or package manager → native packages.
+    native: IndexMap<String, Vec<String>>,
+    /// User-level installer → packages.
+    user: IndexMap<String, Vec<String>>,
+}
+
+impl InstallSet {
+    /// Install set of everything selected for this platform.
+    pub fn for_platform(platform: &Platform, pkgs: &SystemPackages) -> Self {
+        let mut set = Self::default();
+        set.add_all(platform, pkgs);
+        set
+    }
+
+    pub fn add_all(&mut self, platform: &Platform, pkgs: &SystemPackages) {
+        for (source, p) in platform.select(pkgs) {
+            self.add(source, p);
+        }
+    }
+
+    pub fn add(&mut self, source: &str, packages: &Packages) {
+        if !packages.native.is_empty() {
+            merge(
+                self.native.entry(source.to_owned()).or_default(),
+                &packages.native,
+            );
+        }
+        for (installer, pkgs) in &packages.user {
+            merge(self.user.entry(installer.clone()).or_default(), pkgs);
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.native.is_empty() && self.user.is_empty()
+    }
+
+    /// Commands in execution order: native packages first (they may
+    /// provide a user-level installer such as `go`), then user-level ones.
+    /// `Err` holds a description for a source without a known command.
+    pub fn commands(&self) -> Vec<Result<String, String>> {
+        let native = self.native.iter().map(|(source, pkgs)| {
+            native_command(source, pkgs).ok_or_else(|| format!("{source}: {}", pkgs.join(" ")))
+        });
+        let user = self
+            .user
+            .iter()
+            .flat_map(|(installer, pkgs)| user_commands(installer, pkgs))
+            .map(Ok);
+        native.chain(user).collect()
+    }
+}
+
+fn merge(list: &mut Vec<String>, packages: &[String]) {
+    for p in packages {
+        if !list.contains(p) {
+            list.push(p.clone());
+        }
+    }
+}
+
+/// Commands of a user-level installer (no `sudo`).
+fn user_commands(installer: &str, packages: &[String]) -> Vec<String> {
+    match installer {
+        // Several packages in one `go install` must share a module.
+        "go" => packages.iter().map(|p| format!("go install {p}")).collect(),
+        _ => vec![format!("{installer} install {}", packages.join(" "))],
+    }
+}
+
+/// Install command for native packages of a distribution id or package
+/// manager, if the tool is known.
+fn native_command(source: &str, packages: &[String]) -> Option<String> {
     let prefix = match source {
         "fedora" | "rhel" | "centos" | "rocky" | "almalinux" => "sudo dnf install",
         "debian" | "ubuntu" | "linuxmint" | "pop" => "sudo apt install",
@@ -106,11 +178,15 @@ mod tests {
 
     fn pkgs() -> SystemPackages {
         let mut linux = IndexMap::new();
-        linux.insert("fedora".to_owned(), vec!["clang-tools-extra".to_owned()]);
-        linux.insert("debian".to_owned(), vec!["clangd".to_owned()]);
+        let mut fedora = Packages::native(&["clang-tools-extra", "golang"]);
+        fedora
+            .user
+            .insert("go".into(), vec!["a/b@latest".into(), "c/d@latest".into()]);
+        linux.insert("fedora".to_owned(), fedora);
+        linux.insert("debian".to_owned(), Packages::native(&["clangd"]));
         let mut macos = IndexMap::new();
-        macos.insert("brew".to_owned(), vec!["llvm".to_owned()]);
-        macos.insert("port".to_owned(), vec!["clang-19".to_owned()]);
+        macos.insert("brew".to_owned(), Packages::native(&["llvm"]));
+        macos.insert("port".to_owned(), Packages::native(&["clang-19"]));
         let mut all = IndexMap::new();
         all.insert("linux".to_owned(), linux);
         all.insert("macos".to_owned(), macos);
@@ -140,6 +216,31 @@ mod tests {
             distro_ids: vec!["gentoo".into()],
         };
         assert!(p.select(&pkgs).is_empty());
+    }
+
+    #[test]
+    fn native_commands_first_then_user_installers() {
+        let p = Platform {
+            os: "linux".into(),
+            distro_ids: vec!["fedora".into()],
+        };
+        let mut set = InstallSet::for_platform(&p, &pkgs());
+        set.add_all(&p, &pkgs());
+        assert_eq!(
+            set.commands(),
+            [
+                Ok("sudo dnf install clang-tools-extra golang".to_owned()),
+                Ok("go install a/b@latest".to_owned()),
+                Ok("go install c/d@latest".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn unknown_source_has_no_command() {
+        let mut set = InstallSet::default();
+        set.add("gentoo", &Packages::native(&["x"]));
+        assert_eq!(set.commands(), [Err("gentoo: x".to_owned())]);
     }
 
     #[test]

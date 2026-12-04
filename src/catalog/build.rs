@@ -2,13 +2,43 @@
 
 use indexmap::{IndexMap, IndexSet};
 
-use super::model::{Bundle, Catalog, Category, Extension, Status, SystemPackages};
-use super::raw::{RawCatalog, RawStatus};
+use super::model::{
+    Bundle, Catalog, Category, Extension, Packages, Status, SystemPackages, USER_INSTALLERS,
+};
+use super::raw::{RawCatalog, RawPackages, RawStatus};
 use super::{Diagnostic, Severity};
 use crate::id::ExtensionId;
 
 /// Known first-level keys of `system_packages`.
 pub const KNOWN_OS: &[&str] = &["linux", "macos", "windows"];
+
+fn packages(ctx: &mut Ctx, loc: &str, raw: RawPackages) -> Packages {
+    match raw {
+        RawPackages::Native(native) => Packages {
+            native,
+            user: IndexMap::new(),
+        },
+        RawPackages::Sources(mut sources) => {
+            let native = sources.shift_remove("native").unwrap_or_default();
+            for key in sources.keys() {
+                if !USER_INSTALLERS.contains(&key.as_str()) {
+                    ctx.error(
+                        format!("{loc}.{key}"),
+                        format!(
+                            "unknown installer (known: native, {})",
+                            USER_INSTALLERS.join(", ")
+                        ),
+                    );
+                }
+            }
+            sources.retain(|k, _| USER_INSTALLERS.contains(&k.as_str()));
+            Packages {
+                native,
+                user: sources,
+            }
+        }
+    }
+}
 
 struct Ctx {
     diagnostics: Vec<Diagnostic>,
@@ -104,13 +134,26 @@ pub fn build(raw: RawCatalog) -> (Option<Catalog>, Vec<Diagnostic>) {
             "conflicts_with",
             &ext.conflicts_with,
         );
-        for os in ext.system_packages.keys() {
+        let mut system_packages = IndexMap::new();
+        for (os, by_source) in ext.system_packages {
             if !KNOWN_OS.contains(&os.as_str()) {
                 ctx.warning(
                     format!("{loc}.system_packages.{os}"),
                     format!("unknown operating system (known: {})", KNOWN_OS.join(", ")),
                 );
             }
+            let by_source = by_source
+                .into_iter()
+                .map(|(source, raw)| {
+                    let pkgs = packages(
+                        &mut ctx,
+                        &format!("{loc}.system_packages.{os}.{source}"),
+                        raw,
+                    );
+                    (source, pkgs)
+                })
+                .collect();
+            system_packages.insert(os, by_source);
         }
         catalog.extensions.insert(
             id.clone(),
@@ -125,7 +168,7 @@ pub fn build(raw: RawCatalog) -> (Option<Catalog>, Vec<Diagnostic>) {
                 status: st,
                 replaced_by,
                 conflicts_with,
-                system_packages: SystemPackages(ext.system_packages),
+                system_packages: SystemPackages(system_packages),
                 settings: ext.settings,
                 pre_release: ext.pre_release,
                 version: ext.version,
@@ -311,6 +354,15 @@ mod tests {
         let cat = cat.unwrap();
         let old = ExtensionId::parse("a.old").unwrap();
         assert!(cat.extension(&old).unwrap().is_deprecated());
+    }
+
+    #[test]
+    fn unknown_user_installer_is_an_error() {
+        let e = errors(&format!(
+            "{BASE}\n[extensions.\"a.one\".system_packages]\nlinux.fedora = {{ native = [\"x\"], npm = [\"y\"] }}\n"
+        ));
+        assert_eq!(e.len(), 1, "{e:?}");
+        assert!(e[0].contains("system_packages.linux.fedora.npm"), "{e:?}");
     }
 
     #[test]
