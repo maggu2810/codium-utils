@@ -360,20 +360,18 @@ fn render_bundles(frame: &mut Frame<'_>, area: Rect, app: &mut App, focused: boo
                 .filter(|id| app.inventory.is_installed(id))
                 .count();
             let complete = done == mandatory.len();
+            let outdated = r.members.keys().any(|id| app.latest_if_newer(id).is_some());
             let marked = app.bundle_marks.contains_key(&b.key);
             Row::new([
-                Cell::from(if marked {
-                    "+"
+                if marked {
+                    Cell::from("+").magenta().bold()
+                } else if complete && outdated {
+                    Cell::from("↑").cyan()
                 } else if complete {
-                    "✓"
+                    Cell::from("✓").green()
                 } else {
-                    " "
-                })
-                .style(if marked {
-                    Style::new().magenta().bold()
-                } else {
-                    Style::new().green()
-                }),
+                    Cell::from(" ")
+                },
                 Cell::from(b.name.clone()),
                 Cell::from(format!("{done}/{}", mandatory.len())).dim(),
             ])
@@ -454,7 +452,13 @@ fn render_bundle_detail(frame: &mut Frame<'_>, area: Rect, app: &mut App, focuse
                 .is_some_and(|e| e.warning.is_some());
             Row::new([
                 Cell::from(check),
-                Cell::from(if installed { "✓" } else { " " }).green(),
+                if !installed {
+                    Cell::from(" ")
+                } else if app.latest_if_newer(id).is_some() {
+                    Cell::from("↑").cyan()
+                } else {
+                    Cell::from("✓").green()
+                },
                 if warned {
                     Cell::from(format!("{id} ⚠")).red()
                 } else {
