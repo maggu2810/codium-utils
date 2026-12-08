@@ -14,6 +14,20 @@ cargo install --path .
 This puts `codium-setup` into `~/.cargo/bin`. VSCodium's `codium` command
 must be on the `PATH` (or configured, see below).
 
+### Static binary (any Linux distribution)
+
+A fully static binary, built against musl, runs on every Linux system of
+the same architecture, independent of the distribution's glibc:
+
+```sh
+rustup target add x86_64-unknown-linux-musl     # once
+cargo build --release --target x86_64-unknown-linux-musl
+```
+
+The result is `target/x86_64-unknown-linux-musl/release/codium-setup`.
+HTTPS uses the system CA bundle at runtime, so the target system needs one
+(e.g. the `ca-certificates` package).
+
 ## Usage
 
 ```sh
