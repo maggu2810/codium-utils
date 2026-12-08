@@ -50,6 +50,10 @@ codium-setup catalog path|default|export|schema
 codium-setup config show
 ```
 
+The complete reference of commands, options and TUI key bindings is
+[docs/user-interface.md](docs/user-interface.md); `codium-setup --help`
+and `codium-setup <command> --help` show the same on the command line.
+
 Commands that need Open VSX (`list --outdated`, `search`, version info in
 `show` and the TUI) are disabled by `--offline`; responses are cached for
 six hours in `$XDG_CACHE_HOME/codium-setup/`.

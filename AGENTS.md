@@ -71,6 +71,7 @@ document linked here), so that everything is reachable from `AGENTS.md`.
     in tests.
   - Changes to the catalog schema must update
     [docs/catalog-format.md](docs/catalog-format.md) in the same change.
-  - User-visible changes (new or changed commands, options, catalog
-    features, bundles) must update `README.md` in the same change, besides
-    [docs/user-interface.md](docs/user-interface.md).
+  - User-visible changes (commands, options, key bindings) must update
+    [docs/user-interface.md](docs/user-interface.md), the complete
+    reference, in the same change. `README.md` is an overview that links
+    there; extend it only for things a new user needs to get started.
