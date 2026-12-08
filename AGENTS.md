@@ -71,3 +71,6 @@ document linked here), so that everything is reachable from `AGENTS.md`.
     in tests.
   - Changes to the catalog schema must update
     [docs/catalog-format.md](docs/catalog-format.md) in the same change.
+  - User-visible changes (new or changed commands, options, catalog
+    features, bundles) must update `README.md` in the same change, besides
+    [docs/user-interface.md](docs/user-interface.md).

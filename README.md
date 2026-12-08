@@ -3,7 +3,7 @@
 Manage [VSCodium](https://vscodium.com/) extensions with a curated catalog:
 list what is installed, install / remove / update extensions, replace
 deprecated extensions by their successors, and install **bundles** such as
-*Markdown*, *C / C++*, *CMake* or *Yocto* in one step.
+*Markdown*, *C / C++*, *CMake*, *Rust*, *Shell* or *Yocto* in one step.
 
 ## Installation
 
@@ -35,7 +35,7 @@ codium-setup                      # interactive terminal UI
 codium-setup list                 # installed extensions and their catalog state
 codium-setup list --available     # catalog extensions that are not installed
 codium-setup list --outdated      # newer versions on Open VSX
-codium-setup show <id>            # details, reasons, needed system packages
+codium-setup show <id>            # details, reasons, system packages, settings
 codium-setup search <term>        # search Open VSX
 codium-setup bundle list
 codium-setup bundle show cpp
@@ -44,6 +44,7 @@ codium-setup install <id>...
 codium-setup remove <id>...
 codium-setup replace              # replace all installed deprecated extensions
 codium-setup update [<id>...]     # default: update all
+codium-setup system-packages [<id>...]  # install commands for native packages
 codium-setup catalog check [--verify]   # --verify: every id exists on Open VSX
 codium-setup catalog path|default|export|schema
 codium-setup config show
@@ -57,10 +58,37 @@ Every changing command first prints its plan. Use `-n/--dry-run` to stop
 there and `-y/--yes` to skip the confirmation. Exit codes: `0` success,
 `1` error, `2` usage error, `3` some actions failed.
 
+## System packages and settings
+
+Some extensions need native tools (clangd, ShellCheck, rustup, …). The
+tool never installs them itself; it shows the needed packages for the
+current distribution in `show`, in the TUI detail pane and after
+`bundle apply`.
+
+`codium-setup system-packages` prints the install commands for all
+installed extensions (or the given ids). Only the commands go to stdout,
+one per line: the native package manager first (`sudo dnf install …`),
+then user-level installers without `sudo` (`go install …`). Run them
+with:
+
+```sh
+codium-setup system-packages                # review first
+eval "$(codium-setup system-packages)"      # run them in the current shell
+codium-setup system-packages | sh           # or in a subshell
+```
+
+Already installed packages are skipped by the package managers, so the
+commands can be run again at any time.
+
+Recommended `settings.json` entries (e.g. clippy on save for
+rust-analyzer) are shown as a snippet in `show` and the TUI detail pane.
+Paste them via Ctrl+Shift+P → "Preferences: Open User Settings (JSON)";
+the tool does not edit `settings.json`.
+
 ## Catalog
 
 The catalog describes known extensions (category, reason, deprecation and
-replacement, native packages) and bundles. The default catalog
+replacement, native packages, recommended settings) and bundles. The default catalog
 [`catalog/catalog.toml`](catalog/catalog.toml) is built into the binary.
 The format is documented in [docs/catalog-format.md](docs/catalog-format.md).
 
