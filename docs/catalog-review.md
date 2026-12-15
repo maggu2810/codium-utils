@@ -98,3 +98,9 @@ proposed).
 Not added: `swellaby.vscode-rust-test-adapter` (last release 2021,
 replaced by rust-analyzer's test explorer); separate Rust syntax
 extensions (rust-analyzer provides semantic highlighting).
+
+### Git (2026-12-15)
+
+| Extension | Membership | Findings |
+|---|---|---|
+| `github.vscode-pull-request-github` | optional in `git` (user request 2026-12-15) | Official GitHub extension, MIT, on Open VSX (0.174.0 from 2026-10). Optional because it only helps for GitHub-hosted repositories. |

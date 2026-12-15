@@ -144,6 +144,9 @@ description = "History, blame and repository insights."
 extensions = [
   "eamodio.gitlens",
 ]
+optional = [
+  "github.vscode-pull-request-github",
+]
 
 [bundles.asm]
 name = "Assembly"
@@ -563,3 +566,14 @@ category = "git"
 why = """
 Enhanced Git support: file history, blame annotations, change navigation,
 commit information, and repository insights."""
+
+[extensions."github.vscode-pull-request-github"]
+name = "GitHub Pull Requests"
+category = "git"
+why = """
+Official GitHub extension: review, create, check out and merge pull
+requests and work with issues from within the editor, including inline
+review comments."""
+notes = """
+Only useful for repositories hosted on GitHub; sign in via the Accounts
+menu (built-in GitHub authentication)."""
