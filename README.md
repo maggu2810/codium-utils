@@ -136,6 +136,14 @@ export NODE_EXTRA_CA_CERTS=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
 `codium-setup` prints this hint when an installation fails with a
 certificate error.
 
+## Search in webviews (Markdown preview, …)
+
+In VSCodium, `Ctrl+F` finds nothing in webviews such as the Markdown
+preview. [patches/webview-find](patches/webview-find/README.md) contains a
+patch for the VSCodium installation that fixes this; it is separate from
+`codium-setup`. See also [docs/markdown.md](docs/markdown.md) for reading
+and editing Markdown in VSCodium.
+
 ## Development
 
 See [AGENTS.md](AGENTS.md) and [docs/](docs/). Before committing:

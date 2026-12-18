@@ -14,6 +14,7 @@ One file per decision: `NNNN-short-title.md`. Status is one of
 | [0007](0007-config-and-catalog-resolution.md) | Configuration file and catalog resolution | Accepted |
 | [0008](0008-license.md) | License: `MIT OR Apache-2.0` | Accepted |
 | [0009](0009-settings-and-system-packages-as-hints.md) | Settings and system packages are shown, not applied | Accepted |
+| [0010](0010-webview-find-patch.md) | Webview search patch lives in this repository, outside the tool | Accepted |
 
 ## Template
 

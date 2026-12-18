@@ -31,6 +31,7 @@ It replaces the Bash script `codium-setup` (formerly in `obsolete/`, see
 | `src/` | library (all logic) and thin binary `main.rs`; module overview in [docs/architecture.md](docs/architecture.md) |
 | `catalog/catalog.toml` | default catalog, embedded into the binary |
 | `catalog/catalog.schema.json` | generated JSON Schema; refresh with `UPDATE_SCHEMA=1 cargo test` |
+| `patches/webview-find/` | patch for VSCodium itself (search in webviews), independent of the tool |
 | `docs/` | design documentation (see below) |
 
 ## Documentation map
@@ -46,6 +47,8 @@ Read the documents relevant to your task before changing anything.
 | [docs/roadmap.md](docs/roadmap.md) | Milestones and their scope |
 | [docs/migration.md](docs/migration.md) | How the old script maps onto catalog entries and bundles |
 | [docs/catalog-review.md](docs/catalog-review.md) | Reviews of the catalog content (availability, maintenance, alternatives) |
+| [docs/markdown.md](docs/markdown.md) | Markdown in VSCodium: previews and editor compared, TOC, search |
+| [patches/webview-find/README.md](patches/webview-find/README.md) | Webview search patch: cause, usage, pitfalls, tested versions |
 | [docs/open-questions.md](docs/open-questions.md) | Questions that still need a user decision |
 | [docs/decisions/](docs/decisions/README.md) | Architecture Decision Records (ADRs) |
 
@@ -69,6 +72,9 @@ document linked here), so that everything is reachable from `AGENTS.md`.
   - Every call to the `codium` executable goes through one backend module
     (see [docs/architecture.md](docs/architecture.md)) so it can be mocked
     in tests.
+  - The webview patch must never modify VSCodium's `product.json` (RPM
+    `noreplace` config file, see
+    [its README](patches/webview-find/README.md#things-to-know)).
   - Changes to the catalog schema must update
     [docs/catalog-format.md](docs/catalog-format.md) in the same change.
   - User-visible changes (commands, options, key bindings) must update
