@@ -81,8 +81,15 @@ It has two parts:
   and buttons may then need a change, because they rely on data from
   part 1.
 
-## Limits
+## Search behaviour and limits
 
+- A space in the search text matches any run of white space, also several
+  spaces or a line break in a code block. In regular expressions, `^` and
+  `$` match at each line of a code block.
+- Searched are also shadow DOM (including slotted content) and frames of
+  the same origin inside the webview; frames of other origins are not.
+- The visible text is collected once per search session and reused while
+  typing; it is collected again when the page changes.
 - In the Markdown Preview, entries of the TOC sidebar
   (`mackans95.markdown-toc-sidebar`) count as matches.
 - Text in closed `<details>` blocks isn't found.
@@ -101,14 +108,17 @@ Versions the patch was tested with (add a line after each update):
 | Date | VSCodium | Commit | Electron | Chromium | Installs | Result |
 |---|---|---|---|---|---|---|
 | 2026-12-18 | 1.143.17232 | `c072cf642cbb` | 43.7.7 | 150.0.7871.250 | tar.gz, dnf | All works, no changes needed |
+| 2026-12-18 | 1.143.17232 | `c072cf642cbb` | 43.7.7 | 150.0.7871.250 | tar.gz | Search fixes (code blocks, regex, shadow DOM, frames, speed); both previews |
 
 After a VSCodium update:
 
 1. Run the command from the table above. It reports if the new version
    differs too much for the counter and buttons.
 2. Run `node patches/webview-find/test/run.mjs <path> "$(mktemp -d)"`.
-   Expected: `"count":"1 of 6"` after `type needle`, and
-   `corrupt warning: false`. Append `markdown-preview-enhanced` to test
+   Expected: `"count":"1 of 6"` after `type needle`,
+   `corrupt warning: false`, and `PASS` for every case of the search
+   function (exit code 0). These cases test the repository's version of
+   `find-in-frame.js`, the steps before them the installed one. Append `markdown-preview-enhanced` to test
    that preview; its extension must first be copied to
    `<temporary directory>/ext`.
 3. Restart VSCodium and add a line to the version table.

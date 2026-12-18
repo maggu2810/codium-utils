@@ -2,7 +2,7 @@
 // Extensions placed in <temporary directory>/ext are loaded.
 // Drives the Markdown Preview find widget in a headless VSCodium with a throwaway profile.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const [root, tmp, editor = 'vscode.markdown.preview.editor'] = process.argv.slice(2);
@@ -30,7 +30,7 @@ const done = async code => {
 	if (code) console.log(log.slice(-2500));
 	process.exit(code);
 };
-const timeout = setTimeout(() => { console.log('TIMEOUT'); done(1); }, 50000);
+const timeout = setTimeout(() => { console.log('TIMEOUT'); done(1); }, 90000);
 
 const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json().catch(() => []);
 const waitFor = async (what, fn) => { for (let i = 0; i < 80; i++) { const v = await fn().catch(() => 0); if (v) return v; await sleep(250); } console.log('never appeared:', what, (await targets().catch(() => [])).map(t => [t.type, t.url])); await done(1); };
@@ -107,4 +107,66 @@ await show('notification: ' + await page.eval(`[...document.querySelectorAll('.n
 await retype('needle'); await show('needle again');
 console.log('corrupt warning:', await page.eval(`[...document.querySelectorAll('.notification-toast')].some(n => /corrupt/i.test(n.textContent))`));
 await key('Escape', 'Escape', 27); await show('Escape');
-await done(0);
+
+// Cases for the search function itself, called directly on prepared content (the repository's version, not the
+// installed one). Built with DOM calls, which the preview's Content Security Policy allows.
+const findSrc = readFileSync(new URL('../find-in-frame.js', import.meta.url), 'utf8').match(/^function findInWebview\(args\) \{[\s\S]*?^\}$/m)[0];
+const findArgs = (text, opts = {}) => JSON.stringify({ action: 'find', text, isNewSearch: true, forward: true, matchCase: false, wholeWord: false, isRegex: false, ...opts });
+const find = async (text, opts) => (await view.eval(`(${findSrc})(${findArgs(text, opts)})`))?.matches;
+console.log('fixtures:', await view.eval(`(() => {
+	const d = ${inner}.document, el = (tag, text) => { const e = d.createElement(tag); if (text) e.textContent = text; return e; };
+	const root = el('div'); root.id = 'fixtures';
+	root.append(el('pre', 'alpha  beta\\ngamma'), el('p', 'qq-q-q x-ray'));
+	const host = el('div'), inShadow = el('p', 'shadowword ');
+	inShadow.append(el('slot')); host.attachShadow({ mode: 'open' }).append(inShadow); host.append('slottedword'); root.append(host);
+	const hidden = el('div', 'hiddenword '), shown = el('span', 'shownword');
+	hidden.style.visibility = 'hidden'; shown.style.visibility = 'visible'; hidden.append(shown); root.append(hidden);
+	const frame = el('iframe'); root.append(frame);
+	d.body.prepend(root);
+	frame.contentDocument.body.textContent = 'framedword';
+	return 'ok';
+})()`));
+let failed = 0;
+const expect = async (label, text, opts, want) => {
+	const got = await find(text, opts);
+	if (got !== want) failed++;
+	console.log(got === want ? 'PASS' : 'FAIL', label.padEnd(34), JSON.stringify(text), 'matches', got, got === want ? '' : `(expected ${want})`);
+};
+await expect('two spaces in <pre>', 'alpha  beta', {}, 1);
+await expect('one space finds two in <pre>', 'alpha beta', {}, 1);
+await expect('regex ^ at a line start in <pre>', '^gamma', { isRegex: true }, 1);
+await expect('regex valid only without u flag', 'x\\-ray', { isRegex: true }, 1);
+await expect('regex whole word after rejected', 'q-q', { isRegex: true, wholeWord: true }, 1);
+await expect('text whole word after rejected', 'q-q', { wholeWord: true }, 1);
+await expect('shadow DOM', 'shadowword', {}, 1);
+await expect('slotted content', 'slottedword', {}, 1);
+await expect('across a slot', 'shadowword slottedword', {}, 1);
+await expect('visible child of a hidden element', 'shownword', {}, 1);
+await expect('hidden text', 'hiddenword', {}, 0);
+await expect('same-origin iframe', 'framedword', {}, 1);
+const frameHighlights = await view.eval(`${inner}.document.querySelector('#fixtures iframe').contentWindow.CSS.highlights.get('vscodium-find-all')?.size ?? 0`);
+if (frameHighlights !== 1) failed++;
+console.log(frameHighlights === 1 ? 'PASS' : 'FAIL', 'highlight inside the iframe'.padEnd(34), 'highlights', frameHighlights);
+await expect('content added later (before)', 'lateword', {}, 0);
+await view.eval(`${inner}.document.getElementById('fixtures').append(Object.assign(${inner}.document.createElement('p'), { textContent: 'lateword' }))`);
+await expect('content added later (after)', 'lateword', {}, 1);
+// Time per keystroke in a large document with few matches: the first search, then typing on.
+console.log('ms per search, 20000 paragraphs:', await view.eval(`(() => {
+	const d = ${inner}.document, big = d.createElement('div');
+	for (let i = 0; i < 20000; i++) big.append(Object.assign(d.createElement('p'), { textContent: 'perfword ' + i + ' some filler text' }));
+	d.getElementById('fixtures').append(big);
+	return new Promise(resolve => setTimeout(() => {
+		const f = (${findSrc}), times = [];
+		for (const text of ['perfword 1999', 'perfword 19990', 'perfword 19991', 'perfword 19992', 'perfword 19993']) {
+			const start = performance.now();
+			f({ ...${findArgs('')}, text });
+			times.push(Math.round(performance.now() - start));
+		}
+		big.remove();
+		resolve(times.join(' '));
+	}));
+})()`));
+if (failed) {
+	console.log(failed, 'case(s) failed');
+}
+await done(failed ? 1 : 0);
