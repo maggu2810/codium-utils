@@ -57,6 +57,7 @@ extensions = [
   "davidanson.vscode-markdownlint",
   "streetsidesoftware.code-spell-checker",
   "yzhang.markdown-all-in-one",
+  "mackans95.markdown-toc-sidebar",
 ]
 optional = [
   "mermaidchart.vscode-mermaid-chart",
@@ -220,6 +221,16 @@ category = "markdown"
 why = """
 Markdown shortcuts, table-of-contents generation, list editing, formatting
 helpers, and other Markdown productivity features."""
+
+[extensions."mackans95.markdown-toc-sidebar"]
+name = "Markdown TOC Sidebar"
+category = "markdown"
+why = """
+Table-of-contents sidebar inside the built-in Markdown preview, which has
+none of its own; it follows the scroll position."""
+notes = """
+Works in the built-in preview only. Markdown Preview Enhanced has its own
+TOC; for the built-in Markdown Editor use the Outline view."""
 
 [extensions."bbenoist.doxygen"]
 name = "Doxygen (bbenoist)"

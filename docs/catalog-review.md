@@ -104,3 +104,9 @@ extensions (rust-analyzer provides semantic highlighting).
 | Extension | Membership | Findings |
 |---|---|---|
 | `github.vscode-pull-request-github` | optional in `git` (user request 2026-12-15) | Official GitHub extension, MIT, on Open VSX (0.174.0 from 2026-10). Optional because it only helps for GitHub-hosted repositories. |
+
+### Markdown TOC (2026-12-18)
+
+| Extension | Membership | Findings |
+|---|---|---|
+| `mackans95.markdown-toc-sidebar` | mandatory in `markdown` (user request 2026-12-18) | MIT, on Open VSX (0.5.0 from 2026-11, about 1200 downloads). Adds a TOC that follows scrolling to the built-in preview; VS Code's Outline view does not work there. Can be dropped if VS Code gets its own preview TOC ([PR #339113](https://github.com/microsoft/vscode/pull/339113)). |
