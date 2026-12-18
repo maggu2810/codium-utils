@@ -285,6 +285,12 @@ fn render_extension_detail(
             Span::from(format!("{latest} (update available)")).cyan(),
         ]));
     }
+    if let Some(i) = info.and_then(|i| i.incompatible.as_ref()) {
+        lines.push(Line::from(vec![
+            label("Incompatible"),
+            Span::from(i.to_string()).dim(),
+        ]));
+    }
     if info.is_some_and(|i| i.deprecated) {
         lines.push(Line::from("Marked as deprecated on Open VSX").yellow());
     }

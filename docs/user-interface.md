@@ -36,6 +36,10 @@ Status markers (also distinguishable without colour):
 | `+` / `-` / `⇄` / `↻` | pending install / remove / replace / update |
 | `↑` | newer version on Open VSX (version column shows `old→new`) |
 
+Only versions that run on the installed VSCodium count as updates. If a
+newer stable version needs a newer VSCodium, the details (and `show`) list
+it as "Incompatible: 0.3.3154 (needs VSCodium ^1.144.0)".
+
 Every extension list (Installed, Catalog, bundle members, search results)
 renders its rows with the same code, so markers, warning and deprecation
 hints and the version column look identical everywhere. A fully installed

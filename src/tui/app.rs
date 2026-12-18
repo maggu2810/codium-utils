@@ -1088,6 +1088,7 @@ mod tests {
             id: id.into(),
             version: version.into(),
             pre_release_version: None,
+            incompatible: None,
             display_name: None,
             description: None,
             deprecated: false,

@@ -20,6 +20,11 @@ impl CodiumCli {
         }
     }
 
+    /// Version of VSCodium itself, e.g. `1.143.17232`.
+    pub fn version(&self) -> Result<Option<String>, BackendError> {
+        Ok(parse_version(&self.run(&["--version".into()])?))
+    }
+
     fn run(&self, args: &[String]) -> Result<String, BackendError> {
         let (program, prefix) = self.command.split_first().ok_or(BackendError::NoCommand)?;
         let mut all: Vec<String> = prefix.to_vec();
@@ -73,6 +78,16 @@ fn hint_for(output: &str) -> Option<String> {
         );
     }
     None
+}
+
+/// Finds the version line in the output of `--version` (version, commit,
+/// architecture; possibly preceded by warnings).
+fn parse_version(output: &str) -> Option<String> {
+    output
+        .lines()
+        .map(str::trim)
+        .find(|l| l.split('.').count() == 3 && l.split('.').all(|p| p.parse::<u64>().is_ok()))
+        .map(str::to_owned)
 }
 
 /// Parses the output of `--list-extensions --show-versions`.
@@ -131,6 +146,13 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert_eq!(list[1].id.as_str(), "ms-vscode.cmake-tools");
         assert_eq!(list[1].version, "1.24.42");
+    }
+
+    #[test]
+    fn parses_version_output() {
+        let out = "Warning: something\n1.143.17232\nc072cf642cbb\nx64\n";
+        assert_eq!(parse_version(out).as_deref(), Some("1.143.17232"));
+        assert_eq!(parse_version("nonsense"), None);
     }
 
     #[test]

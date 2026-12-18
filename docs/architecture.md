@@ -82,6 +82,7 @@ and shows per-action progress.
 
 | Purpose | Command |
 |---|---|
+| version | `codium --version` (compatibility check, see below) |
 | list | `codium --list-extensions --show-versions` |
 | install | `codium --install-extension <id>[@<version>] [--pre-release]` |
 | update one | `codium --install-extension <id> --force` |
@@ -99,6 +100,13 @@ optional, read-only source; the CLI remains authoritative.
 
 `GET https://open-vsx.org/api/{namespace}/{name}` returns latest version,
 display name, description, deprecation info. Used lazily and cached.
+
+The latest version is not always what `codium` installs: it may be a
+pre-release or need a newer VSCodium (`engines.vscode`). `codium` then
+silently installs an older version and reports success. In these cases
+`POST /vscode/gallery/extensionquery` lists all versions and the newest
+stable one that runs on the installed VSCodium is used. The cache is
+discarded when the VSCodium version changes.
 
 ## Configuration and files
 

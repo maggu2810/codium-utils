@@ -22,15 +22,33 @@ const PARALLEL_REQUESTS: usize = 8;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExtensionInfo {
     pub id: String,
-    /// Latest *stable* version (what `codium --install-extension` installs).
+    /// Latest *stable* version that runs on the installed VSCodium (what
+    /// `codium --install-extension` installs).
     pub version: String,
     /// Latest pre-release version, if newer than the stable one.
     #[serde(default)]
     pub pre_release_version: Option<String>,
+    /// Newer stable version that needs a newer VSCodium.
+    #[serde(default)]
+    pub incompatible: Option<IncompatibleVersion>,
     pub display_name: Option<String>,
     pub description: Option<String>,
     #[serde(default)]
     pub deprecated: bool,
+}
+
+/// A version whose `engines.vscode` excludes the installed VSCodium.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IncompatibleVersion {
+    pub version: String,
+    /// Required VS Code version range, e.g. `^1.144.0`.
+    pub engine: String,
+}
+
+impl std::fmt::Display for IncompatibleVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} (needs VSCodium {})", self.version, self.engine)
+    }
 }
 
 impl ExtensionInfo {
@@ -72,6 +90,8 @@ struct ApiExtension {
     deprecated: bool,
     #[serde(default)]
     pre_release: bool,
+    #[serde(default)]
+    engines: BTreeMap<String, String>,
 }
 
 impl From<ApiExtension> for ExtensionInfo {
@@ -80,6 +100,7 @@ impl From<ApiExtension> for ExtensionInfo {
             id: format!("{}.{}", a.namespace, a.name).to_ascii_lowercase(),
             version: a.version,
             pre_release_version: None,
+            incompatible: None,
             display_name: a.display_name.filter(|s| !s.is_empty()),
             description: a.description.filter(|s| !s.is_empty()),
             deprecated: a.deprecated,
@@ -118,21 +139,49 @@ struct GalleryProperty {
     value: String,
 }
 
-impl GalleryResponse {
-    /// Versions are listed newest first.
-    fn latest_stable(&self) -> Option<String> {
-        self.results
-            .first()?
-            .extensions
-            .first()?
-            .versions
+impl GalleryVersion {
+    fn property(&self, name: &str) -> Option<&str> {
+        self.properties
             .iter()
-            .find(|v| {
-                !v.properties
-                    .iter()
-                    .any(|p| p.key == "Microsoft.VisualStudio.Code.PreRelease" && p.value == "true")
-            })
-            .map(|v| v.version.clone())
+            .find(|p| p.key.strip_prefix("Microsoft.VisualStudio.Code.") == Some(name))
+            .map(|p| p.value.as_str())
+    }
+
+    fn is_pre_release(&self) -> bool {
+        self.property("PreRelease") == Some("true")
+    }
+
+    fn runs_on(&self, codium: Option<&str>) -> bool {
+        engine_accepts(self.property("Engine"), codium)
+    }
+}
+
+impl GalleryResponse {
+    /// Sets the version fields of `info` to what VSCodium `codium` would
+    /// install. Keeps `info` unchanged if no version is suitable.
+    fn select_versions(&self, codium: Option<&str>, info: &mut ExtensionInfo) {
+        // Versions are listed newest first.
+        let versions = || {
+            self.results
+                .first()
+                .and_then(|r| r.extensions.first())
+                .into_iter()
+                .flat_map(|e| &e.versions)
+        };
+        let Some(newest) = versions().find(|v| v.runs_on(codium)) else {
+            return;
+        };
+        let stable = versions().find(|v| !v.is_pre_release() && v.runs_on(codium));
+        info.version = stable.unwrap_or(newest).version.clone();
+        info.pre_release_version =
+            (stable.is_some() && newest.is_pre_release()).then(|| newest.version.clone());
+        info.incompatible = versions()
+            .find(|v| !v.is_pre_release())
+            .filter(|v| !v.runs_on(codium))
+            .map(|v| IncompatibleVersion {
+                version: v.version.clone(),
+                engine: v.property("Engine").unwrap_or_default().to_owned(),
+            });
     }
 }
 
@@ -144,6 +193,9 @@ struct ApiSearch {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Cache {
+    /// VSCodium version the entries were selected for.
+    #[serde(default)]
+    codium_version: Option<String>,
     /// id → (unix seconds fetched, info; `None` = not found).
     entries: BTreeMap<String, (u64, Option<ExtensionInfo>)>,
 }
@@ -153,6 +205,7 @@ pub struct OpenVsx {
     base_url: String,
     cache_path: Option<PathBuf>,
     cache: Mutex<Cache>,
+    codium_version: Option<String>,
 }
 
 fn now() -> u64 {
@@ -161,18 +214,24 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// Default cache file: `$XDG_CACHE_HOME/codium-setup/open-vsx-v2.json`.
+/// Default cache file: `$XDG_CACHE_HOME/codium-setup/open-vsx-v3.json`.
 pub fn default_cache_path() -> Option<PathBuf> {
     use etcetera::BaseStrategy;
     etcetera::choose_base_strategy().ok().map(|s| {
         s.cache_dir()
             .join(crate::config::APP_DIR)
-            .join("open-vsx-v2.json")
+            .join("open-vsx-v3.json")
     })
 }
 
 impl OpenVsx {
-    pub fn new(base_url: &str, cache_path: Option<PathBuf>) -> Self {
+    /// `codium_version`: installed VSCodium, used to skip extension versions
+    /// that need a newer one; `None` disables this check.
+    pub fn new(
+        base_url: &str,
+        cache_path: Option<PathBuf>,
+        codium_version: Option<String>,
+    ) -> Self {
         let config = ureq::Agent::config_builder()
             .tls_config(
                 TlsConfig::builder()
@@ -186,13 +245,19 @@ impl OpenVsx {
         let cache = cache_path
             .as_ref()
             .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+            .and_then(|t| serde_json::from_str::<Cache>(&t).ok())
+            // A different VSCodium may accept different extension versions.
+            .filter(|c| c.codium_version == codium_version)
+            .unwrap_or_else(|| Cache {
+                codium_version: codium_version.clone(),
+                ..Cache::default()
+            });
         Self {
             agent: config.into(),
             base_url: base_url.trim_end_matches('/').to_owned(),
             cache_path,
             cache: Mutex::new(cache),
+            codium_version,
         }
     }
 
@@ -224,14 +289,15 @@ impl OpenVsx {
         let Some(api) = self.get::<ApiExtension>(&url)? else {
             return self.remember(id, None);
         };
-        let pre_release = api.pre_release;
+        let codium = self.codium_version.as_deref();
+        let engine = api.engines.get("vscode").map(String::as_str);
+        // The REST API reports the newest version, including pre-releases
+        // (e.g. GitLens nightlies) and versions for a newer VSCodium. VSCodium
+        // installs the newest stable one it can run.
+        let ambiguous = api.pre_release || !engine_accepts(engine, codium);
         let mut info = ExtensionInfo::from(api);
-        if pre_release {
-            // The REST API reports the newest version including pre-releases
-            // (e.g. GitLens nightlies); VSCodium installs the newest stable one.
-            if let Some(stable) = self.latest_stable_version(id)? {
-                info.pre_release_version = Some(std::mem::replace(&mut info.version, stable));
-            }
+        if ambiguous {
+            self.gallery(id)?.select_versions(codium, &mut info);
         }
         self.remember(id, Some(info))
     }
@@ -247,9 +313,9 @@ impl OpenVsx {
         Ok(info)
     }
 
-    /// Newest version without the pre-release flag, via the VS Code compatible
-    /// gallery endpoint (the one VSCodium uses itself).
-    fn latest_stable_version(&self, id: &ExtensionId) -> Result<Option<String>, MarketError> {
+    /// All versions with their properties, via the VS Code compatible gallery
+    /// endpoint (the one VSCodium uses itself).
+    fn gallery(&self, id: &ExtensionId) -> Result<GalleryResponse, MarketError> {
         let url = format!("{}/vscode/gallery/extensionquery", self.base_url);
         let http = |source| MarketError::Http {
             url: url.clone(),
@@ -274,8 +340,7 @@ impl OpenVsx {
         if status != 200 {
             return Err(MarketError::Status { url, status });
         }
-        let gallery: GalleryResponse = resp.body_mut().read_json().map_err(http)?;
-        Ok(gallery.latest_stable())
+        resp.body_mut().read_json().map_err(http)
     }
 
     /// Fetches several extensions in parallel. Errors are kept per id.
@@ -361,6 +426,41 @@ pub fn compare_versions(a: &str, b: &str) -> Ordering {
     Ordering::Equal
 }
 
+/// Whether VSCodium version `codium` satisfies `engine` (`engines.vscode`),
+/// following VS Code's own rules: `*`, `^1.2.3`, `>=1.2.3`, `1.2.x`, `1.2.3`.
+/// Unknown or unparsable values count as compatible.
+fn engine_accepts(engine: Option<&str>, codium: Option<&str>) -> bool {
+    let (Some(engine), Some(codium)) = (engine.map(str::trim), codium) else {
+        return true;
+    };
+    // `None` in a component is the wildcard `x`.
+    let parse = |s: &str| -> Option<[Option<u64>; 3]> {
+        let mut parts = s.split('-').next()?.split('.').map(|p| match p {
+            "x" | "*" => Some(None),
+            _ => p.parse().ok().map(Some),
+        });
+        Some([parts.next()??, parts.next()??, parts.next()??])
+    };
+    let (caret, minimum, base) = if let Some(v) = engine.strip_prefix('^') {
+        (true, false, v)
+    } else if let Some(v) = engine.strip_prefix(">=") {
+        (false, true, v)
+    } else {
+        (false, false, engine)
+    };
+    let (Some(want), Some(have)) = (parse(base.trim()), parse(codium.trim())) else {
+        return true;
+    };
+    let at_least = have.map(Option::unwrap_or_default) >= want.map(Option::unwrap_or_default);
+    if minimum {
+        at_least
+    } else if caret {
+        at_least && (want[0].is_none() || want[0] == have[0])
+    } else {
+        want.iter().zip(&have).all(|(w, h)| w.is_none() || w == h)
+    }
+}
+
 /// `true` if `latest` is newer than `installed`.
 pub fn is_newer(latest: &str, installed: &str) -> bool {
     compare_versions(latest, installed) == Ordering::Greater
@@ -369,6 +469,18 @@ pub fn is_newer(latest: &str, installed: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sample(version: &str) -> ExtensionInfo {
+        ExtensionInfo {
+            id: "a.b".into(),
+            version: version.into(),
+            pre_release_version: None,
+            incompatible: None,
+            display_name: None,
+            description: None,
+            deprecated: false,
+        }
+    }
 
     #[test]
     fn versions() {
@@ -402,31 +514,86 @@ mod tests {
             {"version":"19.7.0","properties":[{"key":"Microsoft.VisualStudio.Code.Engine","value":"^1.90.0"}]},
             {"version":"19.6.0"}]}]}]}"#;
         let g: GalleryResponse = serde_json::from_str(json).unwrap();
-        assert_eq!(g.latest_stable().as_deref(), Some("19.7.0"));
-        let info = ExtensionInfo {
-            id: "a.b".into(),
-            version: "19.7.0".into(),
-            pre_release_version: Some("2026.12.3".into()),
-            display_name: None,
-            description: None,
-            deprecated: false,
-        };
+        let mut info = sample("2026.12.3");
+        g.select_versions(Some("1.143.17232"), &mut info);
         assert_eq!(info.latest(false), "19.7.0");
         assert_eq!(info.latest(true), "2026.12.3");
+        assert_eq!(info.incompatible, None);
+    }
+
+    /// rust-analyzer, December 2026: both channels moved to a VS Code version
+    /// that VSCodium had not reached yet.
+    #[test]
+    fn gallery_skips_versions_for_newer_codium() {
+        let json = r#"{"results":[{"extensions":[{"versions":[
+            {"version":"0.4.3158","properties":[
+                {"key":"Microsoft.VisualStudio.Code.Engine","value":"^1.144.0"},
+                {"key":"Microsoft.VisualStudio.Code.PreRelease","value":"true"}]},
+            {"version":"0.3.3154","properties":[{"key":"Microsoft.VisualStudio.Code.Engine","value":"^1.144.0"}]},
+            {"version":"0.3.3113","properties":[{"key":"Microsoft.VisualStudio.Code.Engine","value":"^1.93.0"}]}
+            ]}]}]}"#;
+        let g: GalleryResponse = serde_json::from_str(json).unwrap();
+
+        let mut old = sample("0.4.3158");
+        g.select_versions(Some("1.143.17232"), &mut old);
+        assert_eq!(old.version, "0.3.3113");
+        assert_eq!(old.pre_release_version, None);
+        assert_eq!(
+            old.incompatible.unwrap().to_string(),
+            "0.3.3154 (needs VSCodium ^1.144.0)"
+        );
+
+        for codium in [Some("1.144.100"), None] {
+            let mut new = sample("0.4.3158");
+            g.select_versions(codium, &mut new);
+            assert_eq!(new.version, "0.3.3154");
+            assert_eq!(new.pre_release_version.as_deref(), Some("0.4.3158"));
+            assert_eq!(new.incompatible, None);
+        }
+    }
+
+    #[test]
+    fn engine_ranges() {
+        let ok = |engine, codium| engine_accepts(Some(engine), Some(codium));
+        assert!(ok("^1.93.0", "1.143.17232"));
+        assert!(ok("^1.143.0", "1.143.17232"));
+        assert!(!ok("^1.144.0", "1.143.17232"));
+        assert!(!ok("^1.93.0", "2.0.0"));
+        assert!(ok(">=1.93.0", "2.0.0"));
+        assert!(!ok(">=1.144.0", "1.143.17232"));
+        assert!(ok("*", "1.143.17232"));
+        assert!(ok("1.143.x", "1.143.17232"));
+        assert!(!ok("1.142.x", "1.143.17232"));
+        assert!(!ok("^1.144.0-insider", "1.143.17232"));
+        assert!(ok("garbage", "1.143.17232"));
+        assert!(engine_accepts(None, Some("1.143.0")));
+        assert!(engine_accepts(Some("^1.144.0"), None));
+    }
+
+    #[test]
+    fn cache_is_dropped_for_another_codium_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("c.json");
+        let id = ExtensionId::parse("a.b").unwrap();
+        let open = |codium: &str| {
+            OpenVsx::new(
+                "http://127.0.0.1:9",
+                Some(path.clone()),
+                Some(codium.into()),
+            )
+        };
+        let market = open("1.143.0");
+        market.remember(&id, Some(sample("1.0.0"))).unwrap();
+        market.save_cache();
+        assert!(open("1.143.0").info(&id).is_ok());
+        assert!(open("1.144.0").info(&id).is_err());
     }
 
     #[test]
     fn cache_is_used() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("c.json");
-        let info = ExtensionInfo {
-            id: "a.b".into(),
-            version: "1.0.0".into(),
-            pre_release_version: None,
-            display_name: None,
-            description: None,
-            deprecated: false,
-        };
+        let info = sample("1.0.0");
         let mut cache = Cache::default();
         cache
             .entries
@@ -434,7 +601,7 @@ mod tests {
         cache.entries.insert("a.gone".into(), (now(), None));
         std::fs::write(&path, serde_json::to_string(&cache).unwrap()).unwrap();
         // Unroutable base URL: any network access would fail.
-        let market = OpenVsx::new("http://127.0.0.1:9", Some(path));
+        let market = OpenVsx::new("http://127.0.0.1:9", Some(path), None);
         assert_eq!(
             market.info(&ExtensionId::parse("a.b").unwrap()).unwrap(),
             Some(info)
@@ -454,7 +621,7 @@ mod tests {
     #[test]
     #[ignore = "needs network"]
     fn live_open_vsx() {
-        let market = OpenVsx::new("https://open-vsx.org", None);
+        let market = OpenVsx::new("https://open-vsx.org", None, None);
         let info = market
             .info(&ExtensionId::parse("llvm-vs-code-extensions.vscode-clangd").unwrap())
             .unwrap()

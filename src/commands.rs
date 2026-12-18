@@ -59,12 +59,29 @@ impl Context {
         )
     }
 
+    /// Version of VSCodium; `None` (warning with `--verbose`) if it cannot be found out.
+    fn codium_version(&self) -> Option<String> {
+        let reason = match self.backend().version() {
+            Ok(Some(v)) => return Some(v),
+            Ok(None) => "unexpected output of `--version`".to_owned(),
+            Err(e) => e.to_string(),
+        };
+        if self.verbose {
+            eprintln!(
+                "{} unknown VSCodium version, compatibility of updates is not checked: {reason}",
+                self.style.yellow("warning:")
+            );
+        }
+        None
+    }
+
     /// Open VSX client, or `None` when offline.
     pub fn market(&self) -> Option<OpenVsx> {
         (!self.settings.offline.value).then(|| {
             OpenVsx::new(
                 &self.settings.gallery_url.value,
                 marketplace::default_cache_path(),
+                self.codium_version(),
             )
         })
     }
@@ -448,6 +465,9 @@ pub fn show(ctx: &Context, id: &str) -> Result<ExitCode> {
                     v.push_str(&format!("  {}", s.cyan("(update available)")));
                 }
                 field("Latest", &v);
+                if let Some(i) = &info.incompatible {
+                    field("Incompatible", &s.dim(&i.to_string()));
+                }
                 if let Some(p) = info.pre_release_version.as_deref().filter(|_| !pre) {
                     field("Pre-release", &s.dim(p));
                 }
